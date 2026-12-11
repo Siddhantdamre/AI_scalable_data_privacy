@@ -1,0 +1,124 @@
+{
+  "setup": {
+    "delta": 0.00001,
+    "q": 0.5,
+    "steps": 20,
+    "lr": 2,
+    "R": 500,
+    "alpha": 0.05,
+    "data": "synthetic 10-class Gaussian clusters, d=20, n=1000 (makeData({sep:0.6}))",
+    "canary": "one point on an unused feature, magnitude 10, label 0",
+    "model": "multinomial logistic regression"
+  },
+  "rows": [
+    {
+      "name": "DP-SGD, claimed eps=1",
+      "variant": "dpsgd",
+      "clip": 10,
+      "sigma": 9.2811,
+      "claimedEps": 1,
+      "trueEps": 1,
+      "auditedEpsLower": 0,
+      "tpr": 0.996,
+      "fpr": 0.992,
+      "testAcc": 0.518,
+      "violation": false
+    },
+    {
+      "name": "DP-SGD, claimed eps=2",
+      "variant": "dpsgd",
+      "clip": 10,
+      "sigma": 5.0457,
+      "claimedEps": 2,
+      "trueEps": 2,
+      "auditedEpsLower": 0,
+      "tpr": 0.052,
+      "fpr": 0.056,
+      "testAcc": 0.629,
+      "violation": false
+    },
+    {
+      "name": "DP-SGD, claimed eps=4",
+      "variant": "dpsgd",
+      "clip": 10,
+      "sigma": 2.8346,
+      "claimedEps": 4,
+      "trueEps": 4,
+      "auditedEpsLower": 0.073,
+      "tpr": 0.192,
+      "fpr": 0.092,
+      "testAcc": 0.713,
+      "violation": false
+    },
+    {
+      "name": "DP-SGD, claimed eps=8",
+      "variant": "dpsgd",
+      "clip": 10,
+      "sigma": 1.6821,
+      "claimedEps": 8,
+      "trueEps": 8,
+      "auditedEpsLower": 0.324,
+      "tpr": 0.124,
+      "fpr": 0.032,
+      "testAcc": 0.761,
+      "violation": false
+    },
+    {
+      "name": "units bug (noise sigma, not sigma*C), C=1",
+      "variant": "noise-no-C",
+      "clip": 1,
+      "sigma": 5.0457,
+      "claimedEps": 2,
+      "trueEps": 2,
+      "auditedEpsLower": 0,
+      "tpr": 0.044,
+      "fpr": 0.032,
+      "testAcc": 0.788,
+      "violation": false
+    },
+    {
+      "name": "units bug (noise sigma, not sigma*C), C=10",
+      "variant": "noise-no-C",
+      "clip": 10,
+      "sigma": 5.0457,
+      "claimedEps": 2,
+      "trueEps": 62.106,
+      "auditedEpsLower": 2.914,
+      "tpr": 0.7,
+      "fpr": 0.012,
+      "testAcc": 0.794,
+      "violation": true
+    },
+    {
+      "name": "no DP (sanity check)",
+      "variant": "none",
+      "clip": 10,
+      "sigma": 0,
+      "claimedEps": "none",
+      "trueEps": "inf",
+      "auditedEpsLower": 4.209,
+      "tpr": 1,
+      "fpr": 0,
+      "testAcc": 0.795,
+      "violation": false
+    }
+  ],
+  "repoSettings": {
+    "bmdp": {
+      "n": 60000,
+      "batch": 256,
+      "sigma": 1.1,
+      "epochs": 5,
+      "eps": 0.9161,
+      "steps": 1171
+    },
+    "combinedPerClient": {
+      "n": 30000,
+      "batch": 256,
+      "sigma": 1.1,
+      "epochs": 5,
+      "eps": 1.2414,
+      "steps": 585
+    }
+  }
+}
