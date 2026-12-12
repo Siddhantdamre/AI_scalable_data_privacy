@@ -19,7 +19,7 @@ A dependency-free DP-SGD, a Rényi-DP accountant that matches Google's `dp_accou
 
 ## Quickstart
 
-Node 20+ and nothing else.
+Node 22+ and nothing else.
 
 ```bash
 npm test          # 9 tests, ~1 s
