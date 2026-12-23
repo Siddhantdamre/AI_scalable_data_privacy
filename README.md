@@ -71,6 +71,15 @@ The [example](examples/check_my_training.py) is an ordinary Opacus loop. The lin
 
 True ε values come from Google's `dp_accounting`. The [live page](https://siddhantdamre.github.io/AI_scalable_data_privacy/) runs the same attack on simulated noisy updates. The table above comes from real training.
 
+## Earlier work in this repository
+
+A slower audit that trains 1,000 small models, plus a [privacy accountant](docs/ACCOUNTANT.md) that matches Google's `dp_accounting` to 1e-12. One bug, noise in the wrong units, claimed ε = 2:
+
+| Clip size | True ε | ε proven by 1,000 runs |
+|--:|--:|---|
+| 1 | 2 | 0.00: the bug is harmless here |
+| 10 | **62.1** | 2.91 > 2 → claim refuted |
+
 ## Limits
 
 - **Passing is not proof of safety.** The audit can disprove a promise, never confirm one. It proved 0.6 where the truth was 1.7.
