@@ -1,0 +1,10 @@
+{
+ "correct": 1.703,
+ "one_visit": 1.703,
+ "visits2": 3.695,
+ "visits4": 8.19,
+ "visits10": 25.126,
+ "visits40": 175.855,
+ "noise_units": 75.62,
+ "workers": 10.562
+}
