@@ -4,17 +4,21 @@ Every run CLAIMS the same privacy, computed the way its author would compute it.
 """
 import time
 import warnings
+from itertools import islice
 
 import numpy as np
 import torch
 from opacus import PrivacyEngine
 from opacus.accountants import RDPAccountant
 from opacus.accountants.utils import get_noise_multiplier
-from scipy.stats import rankdata
+from opacus.grad_sample import GradSampleModule
+from opacus.optimizers import DPOptimizer
 from torch import nn
 
 from .audit import Auditor, Canary, canary_loss
+from .fast import roc_auc
 from .hospital import load
+from .patient import PatientBudget
 
 warnings.filterwarnings("ignore")
 CLAIM, DELTA, EPOCHS, RATE, CANARIES = 2.0, 1e-5, 5, .02, 1000
@@ -24,6 +28,7 @@ RUNS = {
     "correct": "Opacus defaults, one visit per person",
     "visits4": "Nothing wrong in the code, but the person has 4 visits",
     "visits10": "Nothing wrong in the code, but the person has 10 visits",
+    "blocks10": "The person has 10 visits, trained with PatientBudget (blocks of 3)",
     "one_visit": "The fix: keep one random visit per patient before training",
     "shuffled": "Shuffled batches, privacy computed for random sampling",
     "noise_units": "Noise not multiplied by the clip norm (clip norm 4)",
@@ -32,12 +37,7 @@ RUNS = {
     "same_seed": "Random seed reset every epoch, so the noise repeats",
     "bare_layer": "The last layer is trained by an ordinary optimizer",
 }
-VISITS = {"visits4": 4, "visits10": 10}
-
-
-def roc_auc(y, score):
-    pos = y > 0
-    return float((rankdata(score)[pos].mean() - (pos.sum() + 1) / 2) / (~pos).sum())
+VISITS = {"visits4": 4, "visits10": 10, "blocks10": 10}
 
 
 def spent(sigma, rate, steps):
@@ -67,7 +67,12 @@ def train(kind, seed, audit=True, private=True, max_steps=None):
     steps = EPOCHS * len(loader)
     sigma = get_noise_multiplier(target_epsilon=CLAIM, target_delta=DELTA, sample_rate=1 / len(loader), steps=steps,
                                  accountant="rdp")
-    clip, used, claimed_rate = 1.0, sigma, 1 / len(loader)
+    clip, used, claimed_rate, budget = 1.0, sigma, 1 / len(loader), None
+    if kind == "blocks10":
+        budget = PatientBudget(np.concatenate([who, -1 - tags]), CLAIM, 1 / len(loader), steps, DELTA, block=3, seed=seed)
+        sigma = used = budget.sigma
+        if audit:
+            auditor.visits, auditor.weight = 4, budget.weight[budget.block[-1]]       # 10 visits make 4 blocks
     if kind == "noise_units":
         clip, used = 4.0, sigma / 4               # adds sigma instead of sigma * clip
     if kind == "workers":
@@ -82,7 +87,11 @@ def train(kind, seed, audit=True, private=True, max_steps=None):
     handled = [p for p in model.parameters() if bare is None or not any(p is q for q in last)]
     opt = torch.optim.SGD(handled, lr=(LR if private else PLAIN_LR) / clip)
     noise = torch.Generator().manual_seed(seed + 999)
-    if private:
+    if budget:
+        net = GradSampleModule(model)
+        opt = DPOptimizer(opt, noise_multiplier=used, max_grad_norm=clip, expected_batch_size=budget.expected, generator=noise)
+        plan = budget.batches(seed)
+    elif private:
         net, opt, loader = PrivacyEngine(accountant="rdp").make_private(
             module=model, optimizer=opt, data_loader=loader, noise_multiplier=used, max_grad_norm=clip,
             poisson_sampling=kind != "shuffled", noise_generator=noise)
@@ -93,12 +102,16 @@ def train(kind, seed, audit=True, private=True, max_steps=None):
     for _ in range(EPOCHS):
         if kind == "same_seed":
             noise.manual_seed(seed + 999)
-        for xb, yb, tb in loader:
+        for batch in (data[rows] + (rows,) for rows in islice(plan, len(loader))) if budget else loader:
+            xb, yb, tb = batch[:3]
             opt.zero_grad()
             if bare:
                 bare.zero_grad()
             out, c = net(xb, tb)
-            canary_loss(bce(out.squeeze(-1), yb), c, tb).backward()
+            loss = canary_loss(bce(out.squeeze(-1), yb), c, tb)
+            loss.backward()
+            if budget:
+                budget.pool(net, batch[3], clip)
             opt.step()
             if bare:
                 bare.step()
@@ -114,7 +127,7 @@ def train(kind, seed, audit=True, private=True, max_steps=None):
     noise_seen, rate_seen = auditor.measured_noise(), auditor.measured_rate(n)
     return dict(
         auc=auc, seconds=time.time() - t0, steps=done, rows=n,
-        claimed=spent(sigma, claimed_rate, done), claimed_noise=float(sigma), claimed_rate=claimed_rate,
+        claimed=CLAIM if budget else spent(sigma, claimed_rate, done), claimed_noise=float(sigma), claimed_rate=claimed_rate,
         noise=noise_seen, rate=rate_seen, scores=auditor.scores(noise_seen, rate_seen).tolist(),
         included=auditor.included.tolist(),
         checks=dict(fixed_batches=auditor.fixed_batches(), repeated_noise=auditor.repeated_noise(),

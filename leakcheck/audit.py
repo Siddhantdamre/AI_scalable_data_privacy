@@ -66,9 +66,9 @@ def canary_loss(per_row_loss, canary_out, tag):
 
 
 class Auditor:
-    def __init__(self, canaries=1000, visits=1, seed=0):
-        """visits: how many rows each made-up person has."""
-        self.m, self.visits = canaries, visits
+    def __init__(self, canaries=1000, visits=1, seed=0, weight=1.0):
+        """visits: how many rows each made-up person has. weight: how far each of those rows may push."""
+        self.m, self.visits, self.weight = canaries, visits, weight
         self.included = np.random.default_rng(seed).random(canaries) < .5
         self.seen, self.sizes = [], []
 
@@ -89,8 +89,9 @@ class Auditor:
         twin = self._twins(x)
         if twin is not None:
             return np.max([np.abs(x[a] - x[b]) for a, b in twin], axis=0)
-        j = np.arange(min(self.visits, 8) + 1)[:, None, None]       # log-likelihood ratio, "in" against "out"
-        t = binom.logpmf(j, self.visits, rate) + (j * x - j * j / 2) / sigma ** 2
+        j = np.arange(min(self.visits, 8) + 1.)[:, None, None]      # log-likelihood ratio, "in" against "out"
+        push = j * self.weight
+        t = binom.logpmf(j, self.visits, rate) + (push * x - push * push / 2) / sigma ** 2
         top = t.max(axis=0)
         return (top + np.log(np.exp(t - top).sum(axis=0))).sum(axis=0)
 

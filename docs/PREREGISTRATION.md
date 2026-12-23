@@ -19,3 +19,27 @@ Every run claims eps = 2 at delta = 1e-5. "Disproved" means the 95% lower bound 
 | last layer without privacy | | Opacus refuses to train | 95% | |
 
 Also predicted: keeping one visit per patient costs less than 0.02 AUC against the correct run (confidence 75%).
+
+---
+
+# Predictions for the patient-level comparison
+
+2026-12-23, 20:50 IST. Written after tuning on validation patients and before any method was scored on test patients in this comparison.
+Settings are frozen in `docs/results/tuned_*.json`. The final run is `python -m leakcheck.compare final <data>`: 20 new seeds, once.
+Intervals are 95% paired t intervals over seeds.
+
+How the method got here: the first idea (`taper`, clip each row by how many rows its patient has) lost to whole-patient
+sampling in tuning at every hospital setting. `blocks` was designed on validation patients after seeing why.
+
+**Main question:** does `blocks` beat `whole` on hourly AUC, sepsis data, 2,000 patients?
+
+| Prediction | confidence |
+|---|--:|
+| Sepsis, 2,000 patients: `blocks` beats `whole` at all four eps on average, by about 0.03 | 85% |
+| ... and the interval excludes zero for at least three of the four | 70% |
+| Sepsis, 500 patients: average gain between 0 and 0.02, mostly not resolved | 55% |
+| Hospital, 2,000 patients: average gain about 0.008 | 60% |
+| Hospital, all patients: `blocks` and `whole` within 0.003 of each other. No advantage | 95% |
+| `blocks` beats `cap` (dropping rows) on average in all 20 settings | 85% |
+| Removing the privacy bonus (`flat`) costs at least 0.005 on sepsis, 2,000 patients, eps = 8 | 70% |
+| The attack does not disprove eps = 2 for a patient with 10 visits trained with `blocks` | 97% |
