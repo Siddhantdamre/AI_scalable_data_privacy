@@ -59,7 +59,7 @@ footer{padding:40px clamp(18px,4vw,56px);color:var(--mut);border-top:1px solid v
 <div id="stage">
   <canvas id="sky" role="img" aria-label="4,000 made-up patients. Blue dots were left out of the training data and orange dots were included. When privacy fails, the two colours separate."></canvas>
   <div class="top">
-    <div class="bar"><b>Leakcheck</b><a href="https://github.com/Siddhantdamre/AI_scalable_data_privacy">Code on GitHub</a></div>
+    <div class="bar"><b>Leakcheck</b><span><a href="paper.html">Read the paper</a> &nbsp; <a href="https://github.com/Siddhantdamre/AI_scalable_data_privacy">Code</a></span></div>
     <h1>This AI promised privacy.<br>Break it.</h1>
     <p class="sub">Each dot is a made-up patient. <span style="color:var(--in)">Orange</span> ones were in the training data, <span style="color:var(--out)">blue</span> ones were not. An attacker watches the training and tries to tell them apart. Real privacy keeps the crowd mixed.</p>
   </div>
@@ -97,7 +97,7 @@ footer{padding:40px clamp(18px,4vw,56px);color:var(--mut);border-top:1px solid v
 </section>
 
 <section>
-  <h2>Ten real training setups, ten promises of 2.0</h2>
+  <h2>Eleven real training setups, each promising 2.0</h2>
   <p id="runsLead"></p>
   <div class="scroll" style="margin-top:22px"><table id="runs"></table></div>
 </section>
@@ -233,7 +233,7 @@ function drawCurve() {
 }
 get('results/visits.json').then((d) => { V = d; drawCurve(); });
 get('results/hospital.json').then((d) => {
-  const names = { correct: 'Correct code, 1 visit per patient', visits4: 'Correct code, 4 visits', visits10: 'Correct code, 10 visits', one_visit: 'The fix: keep one visit per patient', shuffled: 'Shuffled batches', noise_units: 'Noise in the wrong units', workers: 'Noise split across 4 workers', accumulation: 'Wrong batch size in the privacy sum', same_seed: 'Same random seed every epoch', bare_layer: 'One layer trained without privacy' };
+  const names = { correct: 'Correct code, 1 visit per patient', visits4: 'Correct code, 4 visits', visits10: 'Correct code, 10 visits', blocks10: 'Our fix: keep all 10 visits, in blocks', one_visit: 'The usual fix: keep one visit per patient', shuffled: 'Shuffled batches', noise_units: 'Noise in the wrong units', workers: 'Noise split across 4 workers', accumulation: 'Wrong batch size in the privacy sum', same_seed: 'Same random seed every epoch', bare_layer: 'One layer trained without privacy' };
   const flag = { fixed_batches: 'Batch size never varies', repeated_noise: 'Noise repeats', low_noise: 'Too little noise', wrong_rate: 'Patients used more often than claimed' };
   const n = Object.values(d.runs).filter((r) => r.disproved).length;
   $('runsLead').textContent = `Each one trained a model on about 81,000 hospital visits to predict who returns within 30 days, using the Opacus library and four random seeds. The attack disproved ${n} of the promises. Checks on the run itself caught 2 mistakes the attack missed, and Opacus refused to run one.`;
