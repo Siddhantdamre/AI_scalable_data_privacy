@@ -1,4 +1,4 @@
-"""python -m leakcheck.bench   Train and audit all ten runs, four times each (about 3 minutes on 8 cores)."""
+"""python -m leakcheck.bench   Train and audit every run, four times each (about 5 minutes on 5 cores)."""
 import json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -24,7 +24,7 @@ def job(a):
 
 def main():
     runs = {}
-    with ProcessPoolExecutor(8) as ex:
+    with ProcessPoolExecutor(5) as ex:
         for kind, r in ex.map(job, [(k, s) for k in [*RUNS, "plain"] for s in SEEDS]):
             runs.setdefault(kind, []).append(r)
     true = json.loads((OUT / "true_epsilon.json").read_text())

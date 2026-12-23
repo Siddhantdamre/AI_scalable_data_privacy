@@ -36,6 +36,7 @@ LRS, CLIPS = (.25, .5, 1, 2, 4, 8), (.3, 1.0, 3.0)
 METHODS = ("cap", "whole", "even", "taper", "blocks", "rows", "plain")
 V = (1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 28, 40, 60, 100, 180, 336)
 PUSH = {}
+OFTEN = {}               # user-wise sampling: how often a patient is sampled, for each number of rows used
 KEYS = ("size", "eps", "method", "k", "lr", "clip")
 WORKERS = 6
 
@@ -98,8 +99,12 @@ def run(name, size, eps, method, k, lr, clip, seed, split):
         kw["owner"], parts = split_into_blocks(who, k, rng)
         parts = parts[kw["owner"]]
         kw["weight"] = weights(parts, eps, 1)[1] if method == "blocks" else 1 / parts
+    rate = RATE
+    if method == "userwise":
+        rate = OFTEN[name, k]
+        kw = dict(sigma=1 / PUSH[eps, 1, rate], owner=who, pick=k)
     with np.errstate(over="ignore", invalid="ignore"):
-        p = predict(train(x, y, seed, RATE, STEPS, lr, clip, **kw), xt)
+        p = predict(train(x, y, seed, rate, STEPS, lr, clip, **kw), xt)
     p = np.nan_to_num(p)
     once = np.random.default_rng(0).permutation(len(wt))
     once = once[np.unique(wt[once], return_index=True)[1]]
@@ -107,7 +112,7 @@ def run(name, size, eps, method, k, lr, clip, seed, split):
 
 
 def options(name, method):
-    k = DATA[name][3] if method == "blocks" else DATA[name][2] if method in ("cap", "whole", "even", "taper") else (1,)
+    k = DATA[name][3] if method in ("blocks", "userwise") else DATA[name][2] if method in ("cap", "whole", "even", "taper") else (1,)
     return product(k, LRS, CLIPS)
 
 
@@ -127,6 +132,10 @@ def accounting():
             jobs = sorted(product(EPS, V), key=lambda a: -a[1])
             f.write_text(json.dumps(sorted(pool.map(solve, jobs))) + "\n", newline="\n")
     PUSH.update({(e, v): p for e, v, p in json.loads(f.read_text())})
+    f = OUT / "userwise.json"
+    if f.exists():
+        for name, k, rate, e, p in json.loads(f.read_text()):
+            OFTEN[name, k], PUSH[e, 1, rate] = rate, p
 
 
 def score(pool, name, cells, seeds, split, got):

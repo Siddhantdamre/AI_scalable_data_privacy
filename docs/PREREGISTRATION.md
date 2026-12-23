@@ -43,3 +43,7 @@ sampling in tuning at every hospital setting. `blocks` was designed on validatio
 | `blocks` beats `cap` (dropping rows) on average in all 20 settings | 85% |
 | Removing the privacy bonus (`flat`) costs at least 0.005 on sepsis, 2,000 patients, eps = 8 | 70% |
 | The attack does not disprove eps = 2 for a patient with 10 visits trained with `blocks` | 97% |
+
+**Added after the final run (2026-12-23), nothing above changed:** a seventh method, `userwise` (`leakcheck/userwise.py`), was added after
+these predictions were published. Three single runs had been scored on hospital test patients before tuning, while checking the code.
+Outcomes are in Section 7 of [the paper](paper.html): seven right, one wrong (hospital, 2,000 patients: no gain).

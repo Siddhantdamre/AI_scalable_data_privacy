@@ -5,7 +5,7 @@ import numpy as np
 import torch
 from scipy.stats import binom, norm
 
-from leakcheck.fast import patient_gradient, start, summed_gradient
+from leakcheck.fast import patient_gradient, start, summed_gradient, train
 from leakcheck.patient import PatientBudget, epsilon, noise_for, row_weight, split_into_blocks
 
 Q, T = 1 / 51, 255
@@ -76,6 +76,19 @@ class Trainer(unittest.TestCase):
             want = (means * (share * np.minimum(1, clip / np.linalg.norm(means, axis=1)))[:, None]).sum(0)
             got = patient_gradient(self.p, self.x, self.y, self.owner, clip, share)
             np.testing.assert_allclose(flat(got), want, atol=1e-5)
+
+    def test_picking_rows_uses_at_most_that_many_and_every_patient_equally(self):
+        """With no clipping and no noise, one step moves by the average of `pick` rows of each sampled patient."""
+        import leakcheck.fast as fast
+        seen, real = [], fast.patient_gradient
+        fast.patient_gradient = lambda p, x, y, owner, *a: seen.append(np.bincount(owner, minlength=5)) or real(p, x, y, owner, *a)
+        try:
+            train(self.x, self.y, 0, .5, 400, .1, owner=self.owner, pick=2)
+        finally:
+            fast.patient_gradient = real
+        seen = np.array(seen)
+        self.assertEqual(seen.max(0).tolist(), [2, 1, 2, 2, 1])
+        self.assertTrue((np.abs((seen > 0).mean(0) - .5) < .1).all())
 
 
 class Blocks(unittest.TestCase):

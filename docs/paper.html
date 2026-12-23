@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keep Every Visit: patient-level privacy without dropping records</title>
+<meta name="description" content="Private AI training protects rows, but people own many rows. Splitting each patient into blocks keeps all their records and gives every patient the promised privacy.">
+<style>
+@page { size: A4; margin: 19mm 18mm; }
+* { box-sizing: border-box; }
+body { font: 17px/1.6 Georgia, "Times New Roman", serif; color: #1c1c1c; background: #fff; max-width: 780px; margin: 0 auto; padding: 48px 20px 80px; }
+h1 { font-size: 33px; line-height: 1.2; margin: 0 0 14px; text-wrap: balance; }
+h2 { font-size: 22px; margin: 40px 0 10px; }
+h3 { font-size: 18px; margin: 26px 0 6px; }
+.by { color: #555; margin: 0 0 28px; }
+.abstract { border-top: 1px solid #ccc; border-bottom: 1px solid #ccc; padding: 6px 0; margin: 0 0 28px; }
+a { color: #1757ac; }
+figure { margin: 26px 0; }
+figure img { width: 100%; height: auto; display: block; }
+figcaption, .cap { font-size: 14.5px; line-height: 1.45; color: #444; }
+.cap { margin: 26px 0 8px; }
+.scroll { overflow-x: auto; margin-bottom: 26px; }
+table { border-collapse: collapse; width: 100%; font: 13.5px/1.35 "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; border-top: 1.5px solid #333; border-bottom: 1.5px solid #333; }
+th { text-align: left; font-weight: 600; border-bottom: 1px solid #999; }
+th, td { padding: 6px 10px 6px 0; vertical-align: top; }
+tbody tr + tr td { border-top: 1px solid #ececec; }
+td small { display: block; color: #666; font-size: 11.5px; white-space: nowrap; }
+tr.ref td { color: #666; }
+.box { border: 1px solid #ccc; padding: 4px 20px; margin: 20px 0; break-inside: avoid; }
+.eq { text-align: center; margin: 14px 0; font-size: 18px; }
+ol.refs { font-size: 14.5px; line-height: 1.45; padding-left: 26px; }
+ol.refs li { margin-bottom: 5px; }
+sub, sup { line-height: 0; }
+@media print { body { font-size: 10.4pt; line-height: 1.45; padding: 0; max-width: none; } h1 { font-size: 21pt; } h2 { font-size: 13.5pt; margin-top: 20px; break-after: avoid; } h3 { font-size: 11.5pt; break-after: avoid; } figure, tr { break-inside: avoid; } .cap { break-after: avoid; } table { font-size: 8.4pt; } td small { font-size: 7.2pt; } figcaption, .cap, ol.refs { font-size: 9pt; } .scroll { overflow: visible; } .eq { font-size: 11.5pt; } a { color: inherit; text-decoration: none; } }
+</style>
+</head>
+<body>
+<h1>Keep Every Visit: patient-level privacy without dropping records</h1>
+<p class="by">Siddhant Damre · December 2026 · <a href="https://github.com/Siddhantdamre/AI_scalable_data_privacy">code and data</a> · preprint, not peer reviewed</p>
+
+<div class="abstract">
+<p><b>Abstract.</b> Private training (DP-SGD) usually protects one <i>row</i> of data. In medicine one person owns many rows. We show on real hospital records that a model promising ε = 2 gives a patient with ten visits a true ε of 25.1, and an attack on the training run proves the promise broken. The common repair is to drop rows until each patient has only a few, and it costs accuracy. We study how to keep every row and still give every patient the promised ε. Two forces pull in opposite directions. <i>Spreading</i> a patient's rows over separately sampled steps lets that patient contribute more at the same privacy, up to a limit we give in closed form. <i>Pooling</i> a patient's rows before clipping wastes less of the allowance. Splitting each patient into a few <i>blocks</i> gets part of both. With exact accounting and equal tuning, blocks beat dropping rows in all 20 settings we tested, by 0.009 to 0.106 AUC. On intensive-care data with 38 rows per patient they also beat the two standard ways of sampling whole patients, by 0.012 to 0.029 and 0.019 to 0.029. They have no advantage when patients have few rows, and when each patient is scored only once they are no better, and at ε = 8 slightly worse.</p>
+</div>
+
+<h2>1. The problem</h2>
+<p>Differential privacy limits what a trained model can reveal about one unit of data. The limit is a number, ε: smaller is safer. DP-SGD [<a href="#r1">1</a>] clips the gradient of each training row, adds noise, and reports ε for one row. Popular libraries such as Opacus [<a href="#r15">15</a>] do this by default.</p>
+<p>A hospital does not promise privacy to rows. It promises privacy to patients, and patients come back. The code can be free of bugs and the accounting exact, and the promise to the patient is still false. Section 6 demonstrates this with an attack.</p>
+<p>There are two standard repairs. <b>Drop rows</b>: keep at most <i>k</i> per patient and add enough noise to cover <i>k</i>. <b>Sample patients</b>: put whole patients in the batch and clip each patient's average gradient. The first throws away data the hospital already has. The second keeps it, but misses a saving that we describe below.</p>
+<p><b>What is new here.</b></p>
+<ul>
+<li>A proof that, by a standard privacy measure, sampling all of a patient's rows together is the most revealing way to spend a given amount of that patient's influence, and a closed form for the most that spreading can win (Section 3).</li>
+<li>An explanation of why the obvious way to use this fails, and block sampling, which works (Section 4).</li>
+<li>A comparison of seven methods on two public medical datasets, with settings and predictions published before the final scoring, including the prediction that was wrong (Sections 5 to 7).</li>
+<li>A one-run attack that checks the repair, and a tool that works with Opacus.</li>
+</ul>
+
+<h2>2. Related work</h2>
+<p><b>Accounting.</b> Exact privacy for a person with several Poisson-sampled rows is known: the worst case is a mixture of Gaussians [<a href="#r5">5</a>, <a href="#r9">9</a>], used for language models by Charles et al. [<a href="#r4">4</a>]. We use this result and do not claim it.</p>
+<p><b>Sampling people.</b> User-level DP-SGD samples people and may use only some of each person's rows, which allows more people per batch at the same cost [<a href="#r4">4</a>, <a href="#r6">6</a>]. It is our strongest rival.</p>
+<p><b>Weighting.</b> Epasto et al. [<a href="#r8">8</a>] weight a person's examples instead of dropping them. Boenisch et al. [<a href="#r3">3</a>] scale clip norms so that people can have different budgets. Kato et al. [<a href="#r10">10</a>] clip with weights per user and data silo in federated learning. We combine weights with exact accounting for separately sampled blocks. We did not find this combination in our search of the literature, which was not exhaustive.</p>
+
+<h2>3. Spreading earns privacy</h2>
+<p><b>Setting.</b> Training runs for <i>T</i> steps. Each block of data joins a step independently with probability <i>q</i>. Its gradient is clipped to norm <i>w</i> (in units of the clip norm) and Gaussian noise of standard deviation σ is added. Two datasets are neighbours if one contains all the rows of one extra patient. If that patient has <i>m</i> blocks, the output of a step shifts by at most <i>w</i> times the number of their blocks that were sampled, so by the results cited above the exact worst case per step is</p>
+<p class="eq"><i>N</i>(<i>w</i>·Binomial(<i>m</i>, <i>q</i>), σ²) &nbsp;against&nbsp; <i>N</i>(0, σ²).</p>
+<p>Fix the patient's <i>total push</i> <i>W</i> = <i>m·w</i>. It decides how much the patient can teach the model, because the expected contribution per step is at most <i>qW</i>. How does privacy depend on <i>m</i>?</p>
+
+<div class="box">
+<p><b>Theorem 1 (spreading helps).</b> Fix <i>W</i>, <i>q</i> and σ. Let <i>S</i> = <i>W</i>·(<i>B</i><sub>1</sub> + … + <i>B</i><sub><i>m</i></sub>)/<i>m</i>, where each <i>B<sub>i</sub></i> is 1 with probability <i>q</i>. For every integer order α ≥ 2, the Rényi divergence of <i>N</i>(<i>S</i>, σ²) from <i>N</i>(0, σ²)</p>
+<p>(a) never increases with <i>m</i> when the <i>B<sub>i</sub></i> are independent, and<br>(b) is largest, over every way of making the <i>B<sub>i</sub></i> dependent, when they are all equal: the whole patient is sampled at once.</p>
+<p><b>Proof.</b> For integer α the divergence is log(<i>M</i>)/(α − 1), with <i>M</i> = E exp(Σ<sub><i>i</i>&lt;<i>j</i></sub> <i>S<sub>i</sub>S<sub>j</sub></i>/σ²) over independent copies <i>S</i><sub>1</sub>, …, <i>S</i><sub>α</sub> of <i>S</i> [<a href="#r11">11</a>]. With the other copies held fixed, this is the exponential of a linear function of <i>S<sub>i</sub></i>, so it is convex in each copy. For (a), the average of <i>m</i> + 1 independent draws is smaller in convex order than the average of <i>m</i>, because it is the conditional mean of the average of a random <i>m</i> of them. Replacing the copies one at a time can therefore only lower <i>M</i>. For (b), any convex φ satisfies φ(average of <i>B<sub>i</sub></i>) ≤ average of φ(<i>B<sub>i</sub></i>), whose expectation is E φ(<i>B</i><sub>1</sub>), the value when all are equal. ∎</p>
+</div>
+
+<p>The theorem covers integer Rényi orders and the direction in which a patient is added. It explains the effect. It is not what we rely on for privacy: every ε in this paper comes from exact numerical accounting in both directions.</p>
+
+<p><b>The spreading bonus.</b> Let <i>W</i><sub>ε</sub>(<i>m</i>) be the largest total push that keeps the patient within (ε, δ) after <i>T</i> steps. We call <i>G</i>(<i>m</i>) = <i>W</i><sub>ε</sub>(<i>m</i>)/<i>W</i><sub>ε</sub>(1) the bonus. As <i>m</i> grows, <i>S</i> settles at its mean <i>qW</i> and the subsampled mechanism becomes a plain Gaussian one with total shift √<i>T</i>·<i>qW</i>/σ. So</p>
+<p class="eq"><i>G</i>(∞) = μ<sub>ε,δ</sub> · σ<sub>1</sub> / (<i>q</i>√<i>T</i>),</p>
+<p>where σ<sub>1</sub> is the noise that gives a one-block patient ε, and μ<sub>ε,δ</sub> is the largest shift-to-noise ratio of a single (ε, δ)-private Gaussian release [<a href="#r2">2</a>].</p>
+
+<figure>
+<img src="media/bonus.svg" alt="The spreading bonus rises with the number of blocks and levels off at the closed-form limit for each epsilon" width="820" height="470">
+<figcaption><b>Figure 1.</b> How much more a patient may contribute when split into blocks, at the same ε and noise (<i>q</i> = 1/51, <i>T</i> = 255, δ = 10<sup>−5</sup>). Points: exact accounting. Dashed: the closed-form limit. With 10 blocks the bonus is 2.1 at ε = 4 and 2.8 at ε = 8.</figcaption>
+</figure>
+
+<p>The bonus has a plain cause. Random sampling makes a patient's influence bursty, and bursts are what an attacker notices. Larger batches also remove bursts, but they cost more computing. A patient who already owns many rows gets the same smoothing for free. It follows that the bonus fades as batches grow: with a quarter of the data in every batch, 40 blocks earn only 1.28 at ε = 4.</p>
+
+<h2>4. Pooling, and why blocks</h2>
+<p>The obvious method follows from Section 3: treat each row as its own block (<i>m</i> = number of rows) and give it the exact largest weight. We built this first. It lost to sampling whole patients in tuning at every hospital setting.</p>
+<p>The reason is wasted allowance. Readmission is rare, so after a training run without noise a row with a readmission has a median gradient norm of 4.7 and a row without one 0.11. Clipping row by row reserves an equal allowance for each row, and most rows use about a tenth of theirs. Averaging a patient's rows <i>before</i> clipping lets the one informative visit use the whole patient's allowance.</p>
+<p><b>Block sampling</b> takes the middle road.</p>
+<div class="box">
+<p>1. Split each patient's rows at random into <i>m</i> = ⌈rows / <i>b</i>⌉ nearly equal blocks.<br>
+2. Set the noise σ<sub>1</sub> so that a patient with one block gets exactly ε.<br>
+3. Give each block of a patient with <i>m</i> blocks the weight <i>w</i>(<i>m</i>) = <i>G</i>(<i>m</i>)/<i>m</i>.<br>
+4. At each step sample every block with probability <i>q</i>. Average the gradients inside a block, clip, multiply by <i>w</i>(<i>m</i>), sum, add noise.</p>
+</div>
+<p><b>Privacy.</b> A patient's blocks and weights depend only on that patient's own rows, so adding or removing the patient changes no one else's contribution. By Section 3 every patient is (ε, δ)-private, whatever their number of rows. Like Opacus, we treat the expected batch size that divides the update as public.</p>
+<p>With <i>b</i> = 1 this is the method that failed. With <i>b</i> larger than any patient it is whole-patient sampling. In every case the expected number of rows per step is the same, so the methods cost about the same to run.</p>
+
+<h2>5. Experiments</h2>
+<p><b>Data.</b> <i>Hospital</i>: 101,766 diabetes admissions from 130 US hospitals [<a href="#r14">14</a>], predicting readmission within 30 days. Patients have 1.4 visits on average and at most 40, and 77% have just one. <i>Sepsis</i>: 1.55 million hourly records of 40,336 intensive-care patients [<a href="#r12">12</a>], predicting whether the hour is labelled for sepsis. The median patient has 38 hours and the longest stay has 336. One fifth of the patients are held out for testing.</p>
+<p><b>Training.</b> A network with one hidden layer of 32 units, 255 steps, sampling rate 1/51, δ = 10<sup>−5</sup>. We train on random subsets of patients to imitate smaller hospitals.</p>
+<p><b>Methods.</b> <i>Drop rows</i> beyond <i>k</i>, with noise calibrated exactly for <i>k</i>. <i>Every row, weight ∝ 1/rows</i>, after Epasto et al. <i>Every row, calibrated weight</i>, our first idea. <i>Sample patients, use all rows</i>. <i>Sample patients, use some rows</i> [<a href="#r4">4</a>, <a href="#r6">6</a>], with the sampling rate raised so the computing cost matches. <i>Blocks</i>. For scale, we also show ordinary DP-SGD, which does not keep the promise to patients, and training without privacy.</p>
+<p><b>Tuning.</b> Each method that protects patients got the same search: five values of its own parameter, six learning rates and three clip norms, chosen on validation patients taken from the training set. Tuning is not charged to the privacy budget, which is common in research but not acceptable in a deployment.</p>
+<p><b>Final scoring.</b> We published the settings and predictions, then scored each method once with 20 new seeds. Seeds change the training patients, the starting network and the noise. Intervals are 95% paired <i>t</i> intervals over seeds. All seeds share the same test patients, so the intervals do not cover the choice of test patients. They are not corrected for the number of comparisons. The main question, fixed in advance, was blocks against whole-patient sampling on 2,000 sepsis patients.</p>
+<p><b>Two departures.</b> The rival that uses some of each patient's rows was added after the predictions were published, when we read the literature more closely. It got the same tuning and one final scoring. Also, before any tuning, we ran three single training runs that were scored on hospital test patients while checking the code.</p>
+
+<h2>6. Results</h2>
+<figure>
+<img src="media/accuracy.svg" alt="On sepsis data blocks have the highest accuracy at every epsilon. On hospital data blocks tie with patient sampling. Dropping rows is worst on both" width="1100" height="520">
+<figcaption><b>Figure 2.</b> Every method keeps the same promise to every patient. The two vertical scales differ.</figcaption>
+</figure>
+
+<h3>Many rows per patient: blocks win per row</h3>
+<p class="cap"><b>Table 1.</b> Sepsis, 2,000 training patients. AUC over all hours of held-out patients. Small print: blocks minus that method, with its 95% interval.</p>
+<div class="scroll"><table><thead><tr><th>Method</th><th>ε = 1</th><th>ε = 2</th><th>ε = 4</th><th>ε = 8</th></tr></thead><tbody><tr><td>Blocks (ours)</td><td><b>0.652</b></td><td><b>0.684</b></td><td><b>0.706</b></td><td><b>0.720</b></td></tr><tr><td>Sample patients, use some rows</td><td>0.623<small>+0.029 [+0.001, +0.056]</small></td><td>0.667<small>+0.017 [+0.004, +0.031]</small></td><td>0.694<small>+0.012 [+0.005, +0.019]</small></td><td>0.707<small>+0.013 [+0.007, +0.018]</small></td></tr><tr><td>Sample patients, use all rows</td><td>0.626<small>+0.027 [+0.005, +0.048]</small></td><td>0.665<small>+0.019 [+0.006, +0.032]</small></td><td>0.677<small>+0.029 [+0.019, +0.039]</small></td><td>0.697<small>+0.023 [+0.015, +0.030]</small></td></tr><tr><td>Drop rows beyond <i>k</i></td><td>0.559<small>+0.094 [+0.060, +0.127]</small></td><td>0.578<small>+0.106 [+0.090, +0.122]</small></td><td>0.608<small>+0.099 [+0.083, +0.115]</small></td><td>0.616<small>+0.104 [+0.087, +0.121]</small></td></tr><tr><td>Every row, weight ∝ 1/rows</td><td>0.546<small>+0.106 [+0.079, +0.132]</small></td><td>0.575<small>+0.110 [+0.090, +0.130]</small></td><td>0.618<small>+0.089 [+0.075, +0.103]</small></td><td>0.644<small>+0.077 [+0.065, +0.088]</small></td></tr><tr><td>Every row, calibrated weight</td><td>0.547<small>+0.105 [+0.079, +0.132]</small></td><td>0.575<small>+0.109 [+0.089, +0.129]</small></td><td>0.619<small>+0.088 [+0.074, +0.102]</small></td><td>0.646<small>+0.074 [+0.063, +0.085]</small></td></tr><tr><td>Blocks without the bonus</td><td>0.644<small>+0.008 [+0.006, +0.010]</small></td><td>0.654<small>+0.031 [+0.026, +0.035]</small></td><td>0.677<small>+0.030 [+0.023, +0.036]</small></td><td>0.673<small>+0.047 [+0.041, +0.054]</small></td></tr><tr class=ref><td>Row privacy only (promise not kept)</td><td>0.715</td><td>0.717</td><td>0.719</td><td>0.720</td></tr><tr class=ref><td>No privacy</td><td>0.722</td><td>0.722</td><td>0.722</td><td>0.722</td></tr></tbody></table></div>
+<p>Blocks beat whole-patient sampling by 0.019 to 0.029 and the stronger rival by 0.012 to 0.029, and every interval excludes zero. At ε = 8 blocks reach 0.720, against 0.722 without privacy. Removing the bonus but keeping the blocks and every other setting costs 0.008 to 0.047, which suggests that the gain at larger ε comes from spreading. We did not tune that variant separately.</p>
+
+<h3>Few rows per patient: nothing to win</h3>
+<p class="cap"><b>Table 2.</b> Hospital, 57,214 training patients. AUC over all visits of held-out patients.</p>
+<div class="scroll"><table><thead><tr><th>Method</th><th>ε = 1</th><th>ε = 2</th><th>ε = 4</th><th>ε = 8</th></tr></thead><tbody><tr><td>Blocks (ours)</td><td><b>0.658</b></td><td><b>0.660</b></td><td><b>0.661</b></td><td><b>0.663</b></td></tr><tr><td>Sample patients, use some rows</td><td>0.658<small>+0.001 [−0.001, +0.003]</small></td><td>0.660<small>+0.001 [−0.001, +0.002]</small></td><td>0.661<small>+0.000 [−0.001, +0.002]</small></td><td>0.661<small>+0.002 [+0.000, +0.004]</small></td></tr><tr><td>Sample patients, use all rows</td><td>0.658<small>+0.000 [+0.000, +0.000]</small></td><td>0.660<small>+0.000 [+0.000, +0.000]</small></td><td>0.661<small>+0.000 [+0.000, +0.000]</small></td><td>0.662<small>+0.002 [+0.000, +0.003]</small></td></tr><tr><td>Drop rows beyond <i>k</i></td><td>0.628<small>+0.030 [+0.027, +0.033]</small></td><td>0.633<small>+0.028 [+0.025, +0.031]</small></td><td>0.646<small>+0.015 [+0.011, +0.018]</small></td><td>0.654<small>+0.009 [+0.006, +0.012]</small></td></tr><tr><td>Every row, weight ∝ 1/rows</td><td>0.624<small>+0.034 [+0.031, +0.038]</small></td><td>0.634<small>+0.026 [+0.023, +0.029]</small></td><td>0.648<small>+0.013 [+0.009, +0.016]</small></td><td>0.655<small>+0.008 [+0.005, +0.011]</small></td></tr><tr><td>Every row, calibrated weight</td><td>0.627<small>+0.031 [+0.028, +0.035]</small></td><td>0.643<small>+0.018 [+0.013, +0.022]</small></td><td>0.649<small>+0.012 [+0.009, +0.015]</small></td><td>0.655<small>+0.008 [+0.005, +0.011]</small></td></tr><tr><td>Blocks without the bonus</td><td>0.658<small>+0.000 [+0.000, +0.000]</small></td><td>0.660<small>+0.000 [+0.000, +0.000]</small></td><td>0.661<small>+0.000 [+0.000, +0.000]</small></td><td>0.654<small>+0.010 [+0.009, +0.011]</small></td></tr><tr class=ref><td>Row privacy only (promise not kept)</td><td>0.661</td><td>0.662</td><td>0.663</td><td>0.663</td></tr><tr class=ref><td>No privacy</td><td>0.662</td><td>0.662</td><td>0.662</td><td>0.662</td></tr></tbody></table></div>
+<p>When most patients have a single visit there is little to spread, and at this size tuning mostly chose one block per patient. With 8,000 patients and ε = 1, blocks were worse than both ways of sampling patients (Table 3 shows one of them). The useful result here is about the common repair. At ε = 1, dropping visits gives 0.628, while sampling patients gives 0.658, close to the 0.662 of training without privacy.</p>
+
+<h3>One vote per patient: the advantage disappears</h3>
+<p class="cap"><b>Table 3.</b> Blocks minus the strongest rival (sample patients, use some rows). “One hour each” scores a single random hour per patient.</p>
+<div class="scroll"><table><thead><tr><th>Data and scoring</th><th>ε = 1</th><th>ε = 2</th><th>ε = 4</th><th>ε = 8</th></tr></thead><tbody><tr><td>Sepsis, 2,000 patients, every hour</td><td>+0.029<small>[+0.001, +0.056]</small></td><td>+0.017<small>[+0.004, +0.031]</small></td><td>+0.012<small>[+0.005, +0.019]</small></td><td>+0.013<small>[+0.007, +0.018]</small></td></tr><tr><td>Sepsis, 2,000 patients, one hour each</td><td>+0.010<small>[−0.011, +0.031]</small></td><td>−0.001<small>[−0.015, +0.013]</small></td><td>−0.009<small>[−0.019, +0.002]</small></td><td>−0.018<small>[−0.028, −0.009]</small></td></tr><tr><td>Sepsis, 500 patients, every hour</td><td>+0.020<small>[−0.005, +0.045]</small></td><td>+0.007<small>[−0.016, +0.030]</small></td><td>−0.003<small>[−0.032, +0.025]</small></td><td>−0.015<small>[−0.038, +0.008]</small></td></tr><tr><td>Sepsis, 500 patients, one hour each</td><td>+0.007<small>[−0.026, +0.041]</small></td><td>−0.024<small>[−0.057, +0.010]</small></td><td>+0.022<small>[−0.000, +0.045]</small></td><td>−0.029<small>[−0.046, −0.011]</small></td></tr><tr><td>Hospital, 2,000 patients, every visit</td><td>−0.005<small>[−0.019, +0.009]</small></td><td>−0.001<small>[−0.014, +0.012]</small></td><td>+0.001<small>[−0.010, +0.011]</small></td><td>+0.002<small>[−0.008, +0.012]</small></td></tr><tr><td>Hospital, 8,000 patients, every visit</td><td>−0.010<small>[−0.016, −0.004]</small></td><td>+0.004<small>[−0.002, +0.011]</small></td><td>−0.005<small>[−0.010, +0.000]</small></td><td>−0.001<small>[−0.007, +0.005]</small></td></tr><tr><td>Hospital, 57,214 patients, every visit</td><td>+0.001<small>[−0.001, +0.003]</small></td><td>+0.001<small>[−0.001, +0.002]</small></td><td>+0.000<small>[−0.001, +0.002]</small></td><td>+0.002<small>[+0.000, +0.004]</small></td></tr></tbody></table></div>
+<p>This is the main limit of the method. The bonus goes to patients with many rows, so the model leans towards them. That helps when every row counts. When every patient counts once, blocks are no better, and at ε = 8 they are worse by 0.018 (interval −0.028 to −0.009). Settings were tuned for the per-row score, for every method.</p>
+
+<h3>The attack</h3>
+<p>We add 1,000 made-up patients per run, each included by a coin flip, watch the noisy updates, and guess the coin flips. Too many correct guesses disprove the claimed ε with 95% confidence [<a href="#r13">13</a>]. Four runs are pooled. These runs use Opacus on the hospital data. The attack knows how each method works and uses the matching likelihood ratio.</p>
+<p class="cap"><b>Table 4.</b> The same attack on ordinary DP-SGD and on blocks.</p>
+<div class="scroll"><table><thead><tr><th>Training</th><th>Promised ε</th><th>True ε for that patient</th><th>Proven, at least</th><th>Promise</th><th>AUC</th></tr></thead><tbody><tr><td>Ordinary DP-SGD, patient with 1 visit</td><td>2.00</td><td>1.7</td><td>0.57</td><td>not disproved</td><td>0.658</td></tr><tr><td>Ordinary DP-SGD, patient with 4 visits</td><td>2.00</td><td>8.2</td><td>2.66</td><td><b>disproved</b></td><td>0.659</td></tr><tr><td>Ordinary DP-SGD, patient with 10 visits</td><td>2.00</td><td>25.1</td><td>4.74</td><td><b>disproved</b></td><td>0.658</td></tr><tr><td>Keep one visit per patient</td><td>2.00</td><td>1.7</td><td>0.49</td><td>not disproved</td><td>0.627</td></tr><tr><td>Blocks, patient with 10 visits</td><td>2.00</td><td>2.0</td><td>0.75</td><td>not disproved</td><td>0.659</td></tr></tbody></table></div>
+<p>For a patient with ten visits the attack proves ε ≥ 4.7 against ordinary training. Against blocks it proves only 0.8, inside the promise. This does not prove safety, since an attack can only disprove. The guarantee comes from the accounting, which we checked against Google's <code>dp_accounting</code> library in 20 cases: every one landed at or just below its budget.</p>
+
+<h2>7. Predictions, scored</h2>
+<p class="cap"><b>Table 5.</b> Published before the final scoring.</p>
+<div class="scroll"><table><thead><tr><th>Prediction</th><th>Confidence</th><th>Outcome</th></tr></thead><tbody><tr><td>Sepsis, 2,000 patients: blocks beat whole-patient sampling at all four ε, by about 0.03</td><td>85%</td><td>Right. Average +0.024</td></tr><tr><td>… with the interval excluding zero at three or more</td><td>70%</td><td>Right. 4 of 4</td></tr><tr><td>Sepsis, 500 patients: average gain between 0 and 0.02, mostly not resolved</td><td>55%</td><td>Right. +0.002</td></tr><tr><td>Hospital, 2,000 patients: average gain about 0.008</td><td>60%</td><td><b>Wrong.</b> −0.000: no gain</td></tr><tr><td>Hospital, all patients: within 0.003, no advantage</td><td>95%</td><td>Right. Largest gap 0.002</td></tr><tr><td>Blocks beat dropping rows in all 20 settings</td><td>85%</td><td>Right. 20 of 20</td></tr><tr><td>Removing the bonus costs at least 0.005 (sepsis, 2,000, ε = 8)</td><td>70%</td><td>Right. 0.047</td></tr><tr><td>The attack does not disprove ε = 2 for blocks</td><td>97%</td><td>Right. Proven: 0.75</td></tr></tbody></table></div>
+
+<h2>8. What to do in practice</h2>
+<ul>
+<li><b>State the unit.</b> An ε without “per patient” or “per row” cannot be interpreted.</li>
+<li><b>Do not drop rows.</b> It was worse than blocks in all 20 settings, and sampling patients is just as simple.</li>
+<li><b>Few rows per person, or every person counts once:</b> sample patients.</li>
+<li><b>Many rows per person, predictions made per row, small batches:</b> use blocks.</li>
+</ul>
+
+<h2>9. Limits</h2>
+<ul>
+<li>Small networks, two medical datasets, tabular data. Large models are untested, and there the balance between spreading and pooling may differ.</li>
+<li>The gain over patient sampling appears on one dataset at one size. With 500 patients the results are too noisy to separate the methods.</li>
+<li>Several chosen settings lie at the edge of the search (clip norm 0.3, learning rate 0.25), for blocks and for rivals.</li>
+<li>Hours of one stay are strongly related, and sepsis labels cover a window of hours. Per-row AUC gives long stays more say.</li>
+<li>Theorem 1 covers integer Rényi orders in one direction. We have not proved that the exact (ε, δ) bonus always grows with <i>m</i>. It did in every case we computed.</li>
+</ul>
+
+<h2>10. Conclusion</h2>
+<p>The promise made to patients should be a promise about patients. Keeping it does not require deleting their records. Sampling patients is a good default, and when people contribute many records each, spreading them in blocks recovers accuracy at no extra privacy cost.</p>
+
+<h2>Reproducing this paper</h2>
+<p>Everything runs on a laptop CPU. The <a href="https://github.com/Siddhantdamre/AI_scalable_data_privacy">repository</a> has the accountant, the trainer, the Opacus tool, the published settings and the <a href="https://github.com/Siddhantdamre/AI_scalable_data_privacy/blob/main/docs/PREREGISTRATION.md">predictions</a>. The measured results in the tables, the abstract and Section 6 are filled in from the result files by a script. The code, experiments and text were produced with substantial help from Claude, an AI model made by Anthropic.</p>
+<p class="cap"><b>Table 6.</b> Block size chosen by tuning, in rows. “All” means one block per patient.</p>
+<div class="scroll"><table><thead><tr><th>Data, training patients</th><th>ε = 1</th><th>ε = 2</th><th>ε = 4</th><th>ε = 8</th></tr></thead><tbody><tr><td>Hospital, 2,000</td><td>3</td><td>3</td><td>3</td><td>3</td></tr><tr><td>Hospital, 8,000</td><td>3</td><td>5</td><td>2</td><td>2</td></tr><tr><td>Hospital, 57,214</td><td>all</td><td>all</td><td>all</td><td>3</td></tr><tr><td>Sepsis, 500</td><td>25</td><td>25</td><td>all</td><td>2</td></tr><tr><td>Sepsis, 2,000</td><td>25</td><td>12</td><td>12</td><td>12</td></tr></tbody></table></div>
+
+<h2>References</h2>
+<ol class="refs"><li id="r1"><a href="https://arxiv.org/abs/1607.00133">M. Abadi et al. Deep learning with differential privacy. CCS 2016.</a></li><li id="r2"><a href="https://arxiv.org/abs/1805.06530">B. Balle, Y.-X. Wang. Improving the Gaussian mechanism for differential privacy. ICML 2018.</a></li><li id="r3"><a href="https://arxiv.org/abs/2303.17046">F. Boenisch et al. Have it your way: individualized privacy assignment for DP-SGD. NeurIPS 2023.</a></li><li id="r4"><a href="https://arxiv.org/abs/2407.07737">Z. Charles et al. Fine-tuning large language models with user-level differential privacy. 2024.</a></li><li id="r5"><a href="https://arxiv.org/abs/2310.15526">C. A. Choquette-Choo, A. Ganesh, T. Steinke, A. Thakurta. Privacy amplification for matrix mechanisms. ICLR 2024.</a></li><li id="r6"><a href="https://arxiv.org/abs/2406.14322">L. Chua et al. Mind the privacy unit! User-level differential privacy for language model fine-tuning. COLM 2024.</a></li><li id="r7"><a href="https://arxiv.org/abs/2207.04380">V. Doroshenko et al. Connect the dots: tighter discrete approximations of privacy loss distributions. PETS 2022.</a></li><li id="r8"><a href="https://papers.nips.cc/paper/2020/hash/a0dc078ca0d99b5ebb465a9f1cad54ba-Abstract.html">A. Epasto, M. Mahdian, J. Mao, V. Mirrokni, L. Ren. Smoothly bounding user contributions in differential privacy. NeurIPS 2020.</a></li><li id="r9"><a href="https://arxiv.org/abs/2401.10294">A. Ganesh. Tight group-level DP guarantees for DP-SGD with sampling via mixture of Gaussians mechanisms. 2024.</a></li><li id="r10"><a href="https://arxiv.org/abs/2308.12210">F. Kato et al. ULDP-FL: federated learning with across-silo user-level differential privacy. VLDB 2024.</a></li><li id="r11"><a href="https://arxiv.org/abs/1702.07476">I. Mironov. Rényi differential privacy. CSF 2017.</a></li><li id="r12"><a href="https://doi.org/10.1097/ccm.0000000000004145">M. A. Reyna et al. Early prediction of sepsis from clinical data: the PhysioNet/Computing in Cardiology Challenge 2019. Critical Care Medicine 48, 2020.</a></li><li id="r13"><a href="https://arxiv.org/abs/2305.08846">T. Steinke, M. Nasr, M. Jagielski. Privacy auditing with one (1) training run. NeurIPS 2023.</a></li><li id="r14"><a href="https://doi.org/10.1155/2014/781670">B. Strack et al. Impact of HbA1c measurement on hospital readmission rates. BioMed Research International, 2014.</a></li><li id="r15"><a href="https://arxiv.org/abs/2109.12298">A. Yousefpour et al. Opacus: user-friendly differential privacy library in PyTorch. 2021.</a></li></ol>
+</body>
+</html>

@@ -58,8 +58,9 @@ def patient_gradient(p, x, y, owner, clip, weight=1.0):
     return [x.T @ back, back.sum(0), h.T @ e, e.sum()]
 
 
-def train(x, y, seed, rate, steps, lr, clip=1.0, sigma=0.0, weight=None, owner=None):
-    """weight: one number per row. owner: patient of each row, for whole-patient sampling (equal weight within a patient)."""
+def train(x, y, seed, rate, steps, lr, clip=1.0, sigma=0.0, weight=None, owner=None, pick=None):
+    """weight: one number per row. owner: patient of each row, for whole-patient sampling (equal weight within a patient).
+    pick: a sampled patient contributes only this many of their rows, drawn afresh each time."""
     rng = np.random.default_rng(seed)
     p = start(x.shape[1], rng)
     weight = np.ones(len(x), np.float32) if weight is None else weight.astype(np.float32)
@@ -74,6 +75,10 @@ def train(x, y, seed, rate, steps, lr, clip=1.0, sigma=0.0, weight=None, owner=N
         if owner is not None:
             joins = rng.random(people) < rate
             i = np.flatnonzero(joins[owner])
+            if pick and len(i):
+                i = i[np.lexsort((rng.random(len(i)), owner[i]))]
+                first = np.flatnonzero(np.r_[True, owner[i][1:] != owner[i][:-1]])
+                i = i[np.arange(len(i)) - np.repeat(first, np.diff(np.r_[first, len(i)])) < pick]
             g = patient_gradient(p, x[i], y[i], owner[i], clip, weight[joins]) if len(i) else [0] * 4
         else:
             i = np.flatnonzero(rng.random(len(x)) < rate)

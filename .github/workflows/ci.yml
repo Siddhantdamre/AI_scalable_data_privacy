@@ -29,6 +29,10 @@ jobs:
       - run: pip install dp-accounting==0.7.0
       - name: JS accountant matches Google dp_accounting
         run: python py/accountant_parity.py
+      - name: Patient-level privacy table matches Google dp_accounting
+        run: pip install scipy && python py/check_push.py
+      - name: The paper's numbers match the result files
+        run: python paper/build.py && git diff --exit-code docs/paper.html
   leakcheck:
     runs-on: ubuntu-latest
     steps:
@@ -39,3 +43,4 @@ jobs:
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install opacus scipy
       - run: python -m unittest discover -s tests -v
+      - run: python examples/protect_patients.py

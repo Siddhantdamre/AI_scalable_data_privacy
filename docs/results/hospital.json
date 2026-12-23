@@ -92,6 +92,34 @@
     "wrong_rate": false
    }
   },
+  "blocks10": {
+   "about": "The person has 10 visits, trained with PatientBudget (blocks of 3)",
+   "claimed": 2.0,
+   "proven": 0.7529769182016199,
+   "guesses": 500,
+   "correct": 366,
+   "disproved": false,
+   "true": null,
+   "auc": [
+    0.6564635238819739,
+    0.6644346339393897,
+    0.6546841761269758,
+    0.6623841592602027
+   ],
+   "claimed_noise": 1.0023210588891553,
+   "noise": 1.0063837755096667,
+   "claimed_rate": 0.0196078431372549,
+   "rate": 0.01969531822161101,
+   "rows": 86267,
+   "steps": 255,
+   "most_rows_per_patient": 40,
+   "checks": {
+    "fixed_batches": false,
+    "repeated_noise": false,
+    "low_noise": false,
+    "wrong_rate": false
+   }
+  },
   "one_visit": {
    "about": "The fix: keep one random visit per patient before training",
    "claimed": 1.9970639370839605,
