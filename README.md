@@ -1,59 +1,105 @@
-# Does your DP-SGD give the privacy it claims?
+# Leakcheck: does your private AI training keep its promise?
 
-A dependency-free DP-SGD, a Rényi-DP accountant that matches Google's `dp_accounting` to 1e-12, and an **empirical privacy audit** that proves when an implementation gives less privacy than its accountant says.
+[![CI](https://github.com/Siddhantdamre/AI_scalable_data_privacy/actions/workflows/ci.yml/badge.svg)](https://github.com/Siddhantdamre/AI_scalable_data_privacy/actions/workflows/ci.yml)
 
-| implementation (claimed ε = 2 unless noted) | clip C | true ε | audit proves ε ≥ | test acc. |
-|---|---|---|---|---|
-| correct DP-SGD, claimed ε = 1 / 2 / 4 / 8 | 10 | 1 / 2 / 4 / 8 | 0.00 / 0.00 / 0.07 / 0.32 | 51.8 / 62.9 / 71.3 / 76.1% |
-| units bug: noise std σ instead of σ·C | 1 | 2 | 0.00 | 78.8% |
-| **units bug: noise std σ instead of σ·C** | **10** | **62.1** | **2.91 > 2 → claim refuted** | 79.4% |
-| no DP (sanity check) | – | ∞ | 4.21 (ceiling for 500 runs) | 79.5% |
+**[Try the live attack in your browser](https://siddhantdamre.github.io/AI_scalable_data_privacy/)**
 
-`npm run bench` reproduces this table exactly (`docs/results/audit.json`). Each row is 500 models trained with a planted canary and 500 without, 95% confidence. Data is synthetic (10-class Gaussian clusters, 1,000 points); the model is logistic regression.
+[![4,000 made-up patients split into two groups as the attack exposes who was in the training data](docs/media/attack.jpg)](https://siddhantdamre.github.io/AI_scalable_data_privacy/)
 
-**What the table shows**
+Private training (DP-SGD) adds noise so that nobody can tell whether your record was used. It comes with a number, ε (epsilon), that limits how much can leak. Smaller is safer.
 
-- The audit catches a real bug class. Drawing noise with std σ instead of σ·C is harmless at C = 1, so it survives code review and unit tests: the C = 1 row is bit-for-bit identical to correct DP-SGD (pinned by a test). At C = 10 the accountant still says ε = 2, the truth is ε ≈ 62, and 1,000 training runs prove ε ≥ 2.91.
-- Correct DP-SGD is never refuted, at any claimed ε.
-- The non-obvious part is the gap: at a claimed ε = 8, the strongest attack here proves only ε ≥ 0.32. An attacker who sees only the final model is far weaker than the worst case DP protects against (Nasr et al. 2021 report the same gap). So **an audit can refute a claim but can never confirm one**, and a model that "passes" a membership-inference test is not thereby private.
+Leakcheck attacks a training run and proves how much it really leaks. It needs one run, not hundreds.
 
-## Quickstart
+## What it found
 
-Node 22+ and nothing else.
+**Correct code can still break the promise.** Standard tools protect each *row*. A hospital has one row per visit, so a patient who returns often has many rows. For a model promising ε = 2 on real hospital data:
+
+| Visits by one patient | True ε for that patient | Patients with at least this many |
+|--:|--:|--:|
+| 1 | 1.7 | 71,518 |
+| 2 | 3.7 | 16,773 |
+| 4 | 8.2 | 3,011 |
+| 10 | 25.1 | 139 |
+| 40 | 175.9 | 1 |
+
+There is no bug to find in that code. The accounting is right for visits and wrong for people.
+
+**Ten real training setups, all promising ε = 2.** Each trained on public hospital records with the [Opacus](https://github.com/meta-pytorch/opacus) library. Each row pools four training runs with different seeds.
+
+| Training setup | ε proven, at least | Promise | What gave it away |
+|---|--:|---|---|
+| Correct, 1 visit per patient | 0.6 | not disproved | |
+| Correct, 4 visits | 2.7 | **broken** | only the attack |
+| Correct, 10 visits | 4.7 | **broken** | only the attack |
+| The fix: keep one visit per patient | 0.5 | not disproved | |
+| Shuffled batches | 0.6 | not disproved | batch size never varies |
+| Noise in the wrong units | 4.7 | **broken** | attack, and too little noise |
+| Noise split across 4 workers | 2.2 | **broken** | attack, and too little noise |
+| Wrong batch size in the privacy sum | 1.1 | not disproved | records used more often than claimed |
+| Same random seed every epoch | 4.6 | **broken** | attack, and repeated noise |
+| One layer trained without privacy | | | Opacus refused to run it |
+
+The fix has a price. Keeping one visit per patient lowered AUC from 0.658 to 0.627. Without any privacy it was 0.670.
+
+## Check your own training
 
 ```bash
-npm test          # 9 tests, ~1 s
-npm run demo      # http://localhost:8080 : accountant + live audit in the browser
-npm run bench     # ~2 min, rewrites docs/results/audit.json (identical output)
+git clone https://github.com/Siddhantdamre/AI_scalable_data_privacy
+cd AI_scalable_data_privacy
+pip install torch opacus scipy
+python examples/check_my_training.py --rows 10
 ```
 
-Accountant parity with Google's library (Python):
-
-```bash
-pip install dp-accounting==0.7.0
-python py/accountant_parity.py   # 160 configs, worst relative difference 2.3e-12
 ```
+Promised leak, at most   2.0
+Proven leak, at least    4.2   (499 of 500 guesses right)
+Noise needed / measured  1.08 / 1.12
+Batches                  random, as they should be
+Noise reused             no
+
+PROMISE BROKEN
+```
+
+The [example](examples/check_my_training.py) is an ordinary Opacus loop. The lines the audit adds are marked `(+)`, so you can copy them into yours.
 
 ## How it works
 
-- **`docs/lib/rdp.mjs`, accountant.** Poisson-subsampled Gaussian mechanism, RDP at integer orders 2–64, 128, 256, 512 (Mironov, Talwar, Zhang 2019), with the same RDP→(ε, δ) conversion as `dp_accounting`. Restricted to the same orders it matches `dp_accounting` 0.7.0 to 2.3e-12 over 160 configurations. Any RDP order gives a valid bound, so the missing fractional orders only make ε looser, never wrong: the JS value is between −1.3% and +52% of `dp_accounting`'s default (the large gaps are at tiny step counts).
-- **`docs/lib/dpsgd.mjs`, DP-SGD.** Poisson sampling, per-example clipping, Gaussian noise, division by the expected batch size, all written out. `variant` switches to the buggy implementation or to plain SGD.
-- **`docs/lib/audit.mjs`, audit** (Jagielski et al. 2020). The canary is a point whose only non-zero feature is one the real data never uses, so the weights on that feature move only because of the canary and the noise. The attacker scores the canary label's weight on that feature. A threshold is chosen on half the runs. On the other half, Clopper–Pearson upper bounds on the false-positive and false-negative rates give ε ≥ log((1 − δ − FPR) / FNR). This holds for any (ε, δ)-DP training.
+1. **Plant 1,000 made-up people.** A coin flip decides who joins the training data. Each owns one extra weight in the model, so they do not disturb each other or your real rows.
+2. **Watch the noisy updates.** Score each person by how likely the updates are if they were in the data.
+3. **Guess, then count.** Guess only on the most and least suspicious people. If ε were really 2, too many correct guesses would be nearly impossible. That gives a lower limit on ε with 95% confidence, using the one-run method of [Steinke, Nasr and Jagielski (2023)](https://arxiv.org/abs/2305.08846).
+4. **Check the run itself.** Measure the noise, how often records are used, whether batch sizes vary and whether noise repeats. This catches mistakes the attack is too weak to prove.
 
-## The original code
+True ε values come from Google's `dp_accounting`. The [live page](https://siddhantdamre.github.io/AI_scalable_data_privacy/) runs the same attack on simulated noisy updates. The table above comes from real training.
 
-The original scripts (TensorFlow Privacy DP-SGD, a PySyft "federated" loop, CleverHans FGSM) are in [`legacy/`](legacy/NOTES.md), with a list of what is wrong in each. None could be run: the PySyft API they use was removed long ago, and two scripts use variables they never define. Through the new accountant, `BMDP.py`'s settings (5 epochs, σ = 1.1, batch 256, n = 60,000, δ = 1e-5) give ε = 0.916. `combinedcode.py` splits the data into two 30,000-example clients but still computes ε with n = 60,000. Trained per client, each example's ε would be 1.24.
+## Limits
 
-## Limitations
+- **Passing is not proof of safety.** The audit can disprove a promise, never confirm one. It proved 0.6 where the truth was 1.7.
+- **The attacker is strong.** They see every noisy update, which is what ε is meant to cover. Someone who sees only the finished model learns less.
+- **Small model.** These are small networks on tabular data, trained on a CPU. Large models are untested.
+- **One prediction was wrong.** I [wrote down predictions](docs/PREREGISTRATION.md) before the final runs. All ten outcomes were right, but I expected the one-visit fix to cost under 0.02 AUC and it cost 0.031.
 
-- Synthetic data and logistic regression only. The audit numbers are about this setup, not MNIST or deep networks.
-- The audit only sees the final model, with one canary. White-box audits that see every step or insert gradient canaries come much closer to the theoretical ε (Nasr et al. 2021, 2023). They are not implemented here.
-- The accountant covers Poisson sampling. Training on shuffled fixed-size batches (what `model.fit` does) is a different mechanism, and its true ε can differ from the Poisson number. The original scripts have that mismatch, and it is not measured here.
-- Federated learning is not implemented. The original scripts only gestured at it.
-- The RNG is a simulation RNG, not a cryptographic one. Do not use this code to protect real data.
+## Reproduce everything
 
-## References
+```bash
+python -m unittest discover -s tests   # Python tests, no download
+npm test                               # browser engine tests, Node 22+
+npm run demo                           # the live page at http://localhost:8080
+python -m leakcheck.bench              # the ten setups; downloads the hospital data first
+```
 
-Abadi et al. 2016, *Deep Learning with Differential Privacy*. Mironov, Talwar, Zhang 2019, *Rényi Differential Privacy of the Sampled Gaussian Mechanism*. Jagielski, Ullman, Oprea 2020, *Auditing Differentially Private Machine Learning*. Nasr et al. 2021, *Adversary Instantiation: Lower Bounds for Differentially Private Machine Learning*.
+| Path | What is there |
+|---|---|
+| [`leakcheck/`](leakcheck) | the audit, the hospital data loader and the ten setups |
+| [`examples/`](examples) | an audited training loop to copy from |
+| [`docs/`](docs) | the live page and every result as JSON |
+| [`py/`](py) | exact ε values from `dp_accounting` |
+| [`docs/ACCOUNTANT.md`](docs/ACCOUNTANT.md) | earlier work: a privacy accountant and a 1,000-model audit |
+| [`legacy/`](legacy/NOTES.md) | the original scripts this project grew from |
+
+## Credits
+
+Data: [Diabetes 130-US Hospitals, 1999-2008](https://archive.ics.uci.edu/dataset/296/diabetes+130-us+hospitals+for+years+1999-2008), UCI Machine Learning Repository, CC BY 4.0. De-identified, and not stored in this repository.
+
+Related work: Jagielski et al. 2020 and Nasr et al. 2021 on auditing private training; Tramèr et al. 2022, *Debugging Differential Privacy*; Chua et al. 2024 on shuffled batches.
 
 MIT License.

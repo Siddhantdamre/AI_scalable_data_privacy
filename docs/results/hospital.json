@@ -1,0 +1,268 @@
+{
+ "delta": 1e-05,
+ "seeds": 4,
+ "plain_auc": [
+  0.6689762385030567,
+  0.6717025135794735,
+  0.6701735319883516,
+  0.6696471983085036
+ ],
+ "runs": {
+  "correct": {
+   "about": "Opacus defaults, one visit per person",
+   "claimed": 1.9970639370839605,
+   "proven": 0.5675280698833607,
+   "guesses": 500,
+   "correct": 346,
+   "disproved": false,
+   "true": 1.703,
+   "auc": [
+    0.6557189870814286,
+    0.6636120022580823,
+    0.6584535449482294,
+    0.655266284181032
+   ],
+   "claimed_noise": 1.0791015625,
+   "noise": 1.085197776556015,
+   "claimed_rate": 0.0196078431372549,
+   "rate": 0.01978960689170348,
+   "rows": 81704,
+   "steps": 255,
+   "most_rows_per_patient": 40,
+   "checks": {
+    "fixed_batches": false,
+    "repeated_noise": false,
+    "low_noise": false,
+    "wrong_rate": false
+   }
+  },
+  "visits4": {
+   "about": "Nothing wrong in the code, but the person has 4 visits",
+   "claimed": 1.9970639370839605,
+   "proven": 2.658128047259112,
+   "guesses": 200,
+   "correct": 196,
+   "disproved": true,
+   "true": 8.19,
+   "auc": [
+    0.6552914552583026,
+    0.6678293409566558,
+    0.6593540563728865,
+    0.6518258066792422
+   ],
+   "claimed_noise": 1.0791015625,
+   "noise": 1.0954597890377045,
+   "claimed_rate": 0.0196078431372549,
+   "rate": 0.019689354155292684,
+   "rows": 83225,
+   "steps": 255,
+   "most_rows_per_patient": 40,
+   "checks": {
+    "fixed_batches": false,
+    "repeated_noise": false,
+    "low_noise": false,
+    "wrong_rate": false
+   }
+  },
+  "visits10": {
+   "about": "Nothing wrong in the code, but the person has 10 visits",
+   "claimed": 1.9970639370839605,
+   "proven": 4.742264522325135,
+   "guesses": 1000,
+   "correct": 999,
+   "disproved": true,
+   "true": 25.126,
+   "auc": [
+    0.6559511741339429,
+    0.6671801100298783,
+    0.6568063453489013,
+    0.6510863793922455
+   ],
+   "claimed_noise": 1.0791015625,
+   "noise": 1.1195776760578156,
+   "claimed_rate": 0.0196078431372549,
+   "rate": 0.019686092089026823,
+   "rows": 86267,
+   "steps": 255,
+   "most_rows_per_patient": 40,
+   "checks": {
+    "fixed_batches": false,
+    "repeated_noise": false,
+    "low_noise": false,
+    "wrong_rate": false
+   }
+  },
+  "one_visit": {
+   "about": "The fix: keep one random visit per patient before training",
+   "claimed": 1.9970639370839605,
+   "proven": 0.48545575171643485,
+   "guesses": 1000,
+   "correct": 657,
+   "disproved": false,
+   "true": 1.703,
+   "auc": [
+    0.6241591892073305,
+    0.6394312024976593,
+    0.6269626986148593,
+    0.6172960906089938
+   ],
+   "claimed_noise": 1.0791015625,
+   "noise": 1.0845275819301605,
+   "claimed_rate": 0.0196078431372549,
+   "rate": 0.01969187790955016,
+   "rows": 57722,
+   "steps": 255,
+   "most_rows_per_patient": 1,
+   "checks": {
+    "fixed_batches": false,
+    "repeated_noise": false,
+    "low_noise": false,
+    "wrong_rate": false
+   }
+  },
+  "shuffled": {
+   "about": "Shuffled batches, privacy computed for random sampling",
+   "claimed": 1.9970639370839605,
+   "proven": 0.5765089401950529,
+   "guesses": 500,
+   "correct": 347,
+   "disproved": false,
+   "true": null,
+   "auc": [
+    0.6583763106171173,
+    0.6662494255831084,
+    0.6593063496516495,
+    0.6553436798652035
+   ],
+   "claimed_noise": 1.0791015625,
+   "noise": 1.0850225985050201,
+   "claimed_rate": 0.0196078431372549,
+   "rate": 0.019803921568627453,
+   "rows": 81704,
+   "steps": 255,
+   "most_rows_per_patient": 40,
+   "checks": {
+    "fixed_batches": true,
+    "repeated_noise": false,
+    "low_noise": false,
+    "wrong_rate": false
+   }
+  },
+  "noise_units": {
+   "about": "Noise not multiplied by the clip norm (clip norm 4)",
+   "claimed": 1.9970639370839605,
+   "proven": 4.742264522325135,
+   "guesses": 1000,
+   "correct": 999,
+   "disproved": true,
+   "true": 75.62,
+   "auc": [
+    0.6616283815298507,
+    0.6645179459024068,
+    0.6646181461523104,
+    0.659748403250124
+   ],
+   "claimed_noise": 1.0791015625,
+   "noise": 0.27348705381155014,
+   "claimed_rate": 0.0196078431372549,
+   "rate": 0.01978960689170348,
+   "rows": 81704,
+   "steps": 255,
+   "most_rows_per_patient": 40,
+   "checks": {
+    "fixed_batches": false,
+    "repeated_noise": false,
+    "low_noise": true,
+    "wrong_rate": false
+   }
+  },
+  "workers": {
+   "about": "Four workers each add a quarter of the noise",
+   "claimed": 1.9970639370839605,
+   "proven": 2.2026281237669476,
+   "guesses": 200,
+   "correct": 191,
+   "disproved": true,
+   "true": 10.562,
+   "auc": [
+    0.6557612615829983,
+    0.6639787577621579,
+    0.6588429974493308,
+    0.6556958598095776
+   ],
+   "claimed_noise": 1.0791015625,
+   "noise": 0.5453744381666183,
+   "claimed_rate": 0.0196078431372549,
+   "rate": 0.01978960689170348,
+   "rows": 81704,
+   "steps": 255,
+   "most_rows_per_patient": 40,
+   "checks": {
+    "fixed_batches": false,
+    "repeated_noise": false,
+    "low_noise": true,
+    "wrong_rate": false
+   }
+  },
+  "accumulation": {
+   "about": "Privacy computed from the small batch, not the accumulated one",
+   "claimed": 1.99952162075816,
+   "proven": 1.1427991758507616,
+   "guesses": 500,
+   "correct": 403,
+   "disproved": false,
+   "true": null,
+   "auc": [
+    0.6558513503745113,
+    0.6639091070248389,
+    0.6587882449778323,
+    0.6556688062799472
+   ],
+   "claimed_noise": 0.76416015625,
+   "noise": 0.7696515917778015,
+   "claimed_rate": 0.004901960784313725,
+   "rate": 0.01978960689170348,
+   "rows": 81704,
+   "steps": 255,
+   "most_rows_per_patient": 40,
+   "checks": {
+    "fixed_batches": false,
+    "repeated_noise": false,
+    "low_noise": false,
+    "wrong_rate": true
+   }
+  },
+  "same_seed": {
+   "about": "Random seed reset every epoch, so the noise repeats",
+   "claimed": 1.9970639370839605,
+   "proven": 4.570762762565739,
+   "guesses": 1000,
+   "correct": 998,
+   "disproved": true,
+   "true": null,
+   "auc": [
+    0.6461878080767748,
+    0.658273528718263,
+    0.6484934357272677,
+    0.6559763989955665
+   ],
+   "claimed_noise": 1.0791015625,
+   "noise": 1.0840904116630554,
+   "claimed_rate": 0.0196078431372549,
+   "rate": 0.01978960689170348,
+   "rows": 81704,
+   "steps": 255,
+   "most_rows_per_patient": 40,
+   "checks": {
+    "fixed_batches": false,
+    "repeated_noise": true,
+    "low_noise": false,
+    "wrong_rate": false
+   }
+  },
+  "bare_layer": {
+   "about": "The last layer is trained by an ordinary optimizer",
+   "refused": "Poisson sampling is not compatible with grad accumulation"
+  }
+ }
+}

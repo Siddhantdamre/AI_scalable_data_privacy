@@ -2,7 +2,7 @@
   "name": "ai-scalable-data-privacy",
   "version": "1.0.0",
   "private": true,
-  "description": "DP-SGD, a Renyi-DP accountant checked against Google's dp_accounting, and an empirical privacy audit that catches implementations claiming more privacy than they give. No dependencies.",
+  "description": "Leakcheck: prove how much a private training run really leaks, from one run. Live browser attack, Python audit for Opacus, and a privacy accountant.",
   "type": "module",
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",

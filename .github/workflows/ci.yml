@@ -29,3 +29,13 @@ jobs:
       - run: pip install dp-accounting==0.7.0
       - name: JS accountant matches Google dp_accounting
         run: python py/accountant_parity.py
+  leakcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install opacus scipy
+      - run: python -m unittest discover -s tests -v

@@ -1,166 +1,246 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Does your DP-SGD give the privacy it claims?</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leakcheck: break the privacy of an AI model</title>
+<meta name="description" content="A live attack on private AI training. Watch 4,000 made-up patients get exposed, and see why a correct privacy setting can still fail real patients.">
+<meta property="og:title" content="Leakcheck: break the privacy of an AI model">
+<meta property="og:image" content="https://siddhantdamre.github.io/AI_scalable_data_privacy/media/attack.jpg">
 <style>
-  :root { --ink:#1f2328; --muted:#59636e; --line:#d0d7de; --bg:#ffffff; --panel:#f6f8fa; --claim:#8a8f98; --ok:#1a7f37; --bad:#cf222e; --in:#0969da; --out:#bf8700; }
-  * { box-sizing: border-box; }
-  body { margin:0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
-  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { font-size: clamp(26px, 4.5vw, 40px); line-height:1.15; margin: 0 0 10px; }
-  h2 { font-size: 21px; margin: 40px 0 8px; }
-  p.lead { color: var(--muted); font-size: 18px; margin: 0 0 20px; }
-  .panel { background: var(--panel); border:1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
-  table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-  th { font-weight: 600; color: var(--muted); }
-  td.num { font-variant-numeric: tabular-nums; text-align: right; }
-  .bad { color: var(--bad); font-weight: 600; }
-  .ok { color: var(--ok); }
-  label { display: inline-flex; flex-direction: column; font-size: 13px; color: var(--muted); margin: 0 12px 10px 0; }
-  input, select { font: inherit; font-size: 15px; padding: 4px 6px; border:1px solid var(--line); border-radius: 6px; width: 120px; color: var(--ink); background: #fff; }
-  select { width: auto; }
-  button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--ink); background: var(--ink); color: #fff; cursor: pointer; }
-  button.secondary { background: #fff; color: var(--ink); border-color: var(--line); }
-  button:disabled { opacity: .5; cursor: default; }
-  .big { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .legend { display:flex; gap:16px; font-size: 13px; color: var(--muted); margin-top: 6px; }
-  .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align: -1px; }
-  svg text { font: 12px system-ui, sans-serif; fill: var(--muted); }
-  code { background: var(--panel); padding: 1px 4px; border-radius: 4px; font-size: 14px; }
-  .note { font-size: 13.5px; color: var(--muted); }
+:root{color-scheme:dark;--bg:#07090f;--ink:#eef1f8;--mut:#98a2b8;--line:#232a3a;--in:#ffb454;--out:#4db5ff;--bad:#ff6b6b;--card:#0e121c}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 ui-sans-serif,system-ui,"Segoe UI",sans-serif}
+a{color:var(--out)}h1,h2{letter-spacing:-.025em;line-height:1.06;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,min(6vw,8.4svh),76px);font-weight:750}h2{font-size:clamp(28px,4.2vw,48px);font-weight:700}
+button,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--in);outline-offset:3px}
+#stage{position:relative;height:100svh;min-height:680px;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}
+#sky{position:absolute;inset:0;width:100%;height:100%}
+.top,.dock{position:relative;padding:22px clamp(18px,4vw,56px)}
+.top{pointer-events:none;padding-bottom:0}.top a{pointer-events:auto}
+.bar{display:flex;justify-content:space-between;gap:16px;font-size:15px;color:var(--mut);margin-bottom:clamp(14px,3vh,34px)}
+.bar b{color:var(--ink)}
+.sub{max-width:600px;color:#c3cadb;margin:14px 0 0}
+.score{display:flex;flex-wrap:wrap;gap:14px 48px;align-items:end;margin-bottom:16px}
+.score div{font-size:15px;color:var(--mut)}
+.score strong{display:block;font-size:clamp(38px,5.4vw,66px);line-height:1;font-weight:750;color:var(--ink);font-variant-numeric:tabular-nums}
+#verdict{font-size:18px;color:var(--ink);max-width:460px;min-height:3.1em;align-self:end}
+.broken #proven{color:var(--bad)}
+.panel{display:flex;flex-wrap:wrap;gap:16px 34px;align-items:end;background:rgba(14,18,28,.86);border:1px solid var(--line);border-radius:16px;padding:16px 20px}
+.panel label{display:grid;gap:6px;font-size:15px;color:var(--mut)}
+.panel select{background:#161c2a;border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--ink);max-width:100%}
+input[type=range]{width:min(260px,72vw);accent-color:var(--in);height:28px}
+.go{background:var(--in);color:#1a1204;border:0;border-radius:999px;padding:12px 24px;font-weight:700;cursor:pointer}
+.go:hover{filter:brightness(1.1)}
+#bar{position:absolute;left:0;bottom:0;height:3px;background:var(--in);width:0}
+section{padding:clamp(70px,11vh,130px) clamp(18px,4vw,56px);max-width:1240px;margin:auto}
+section>p{max-width:680px;color:#c3cadb}
+.two{display:grid;grid-template-columns:1.5fr 1fr;gap:34px;align-items:start;margin-top:30px}
+@media(max-width:820px){.two{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0}
+#trace{width:100%;height:230px;display:block}
+.pick{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
+.pick button,.tab{border:1px solid var(--line);background:#161c2a;border-radius:999px;padding:10px 20px;cursor:pointer}
+.pick button:hover,.tab:hover{border-color:var(--in)}.pick button:disabled{opacity:.45;cursor:default}
+.tab[aria-pressed=true]{background:var(--ink);color:#0a0d14;border-color:var(--ink)}
+#told{min-height:3.2em}
+.tally{font-size:clamp(40px,6vw,64px);font-weight:750;line-height:1;font-variant-numeric:tabular-nums}
+.mut{color:var(--mut);font-size:15px}
+#curve{width:100%;display:block}#curve text{fill:var(--mut);font-size:14px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:16px;min-width:640px}
+th{color:var(--mut);font-weight:500;font-size:15px}th,td{text-align:left;padding:12px 14px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.no{color:var(--bad);font-weight:650}
+pre{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;overflow-x:auto;font:15px/1.6 ui-monospace,Consolas,monospace}
+footer{padding:40px clamp(18px,4vw,56px);color:var(--mut);border-top:1px solid var(--line);font-size:15px}
+@media(max-width:700px){#stage{height:auto;min-height:100svh}#stage{gap:170px}h1{font-size:31px}.bar{margin-bottom:10px}.top,.dock{padding-top:14px}.dock{padding-bottom:14px}.sub{font-size:16px;margin-top:8px;line-height:1.4}.score{gap:6px 28px;margin-bottom:10px}.score strong{font-size:34px}#verdict{min-height:3em;font-size:16px}.panel{padding:12px 14px;gap:10px 20px}.go{flex:1}}
 </style>
 </head>
 <body>
-<main>
-  <h1>Does your DP-SGD give the privacy it claims?</h1>
-  <p class="lead">An accountant tells you what epsilon your settings <em>should</em> give. An audit trains hundreds of models with and without one planted example and proves a lower bound on the epsilon the code <em>actually</em> gives. If the proof beats the claim, the implementation is broken.</p>
-
-  <div class="panel">
-    <svg id="chart" viewBox="0 0 860 300" width="100%" role="img" aria-label="Claimed epsilon versus audited lower bound"></svg>
-    <div class="legend"><span><span class="sw" style="background:var(--claim)"></span>claimed epsilon (accountant)</span><span><span class="sw" style="background:var(--ok)"></span>audited lower bound, consistent</span><span><span class="sw" style="background:var(--bad)"></span>audited lower bound above the claim</span></div>
-    <p class="note" id="setup"></p>
+<div id="stage">
+  <canvas id="sky" role="img" aria-label="4,000 made-up patients. Blue dots were left out of the training data and orange dots were included. When privacy fails, the two colours separate."></canvas>
+  <div class="top">
+    <div class="bar"><b>Leakcheck</b><a href="https://github.com/Siddhantdamre/AI_scalable_data_privacy">Code on GitHub</a></div>
+    <h1>This AI promised privacy.<br>Break it.</h1>
+    <p class="sub">Each dot is a made-up patient. <span style="color:var(--in)">Orange</span> ones were in the training data, <span style="color:var(--out)">blue</span> ones were not. An attacker watches the training and tries to tell them apart. Real privacy keeps the crowd mixed.</p>
   </div>
-  <table id="rows" style="margin-top:14px"></table>
-
-  <h2>1. Accountant</h2>
-  <p>Poisson-subsampled Gaussian mechanism, R&eacute;nyi DP with integer orders. Matches Google's <code>dp_accounting</code> to 1e-12 on the same orders (checked in CI over 160 configurations).</p>
-  <div class="panel">
-    <label>examples n <input id="n" type="number" value="60000"></label>
-    <label>batch size <input id="b" type="number" value="256"></label>
-    <label>noise multiplier &sigma; <input id="s" type="number" step="0.1" value="1.1"></label>
-    <label>epochs <input id="e" type="number" value="5"></label>
-    <label>&delta; <input id="d" type="text" value="1e-5"></label>
-    <div><span class="big" id="eps">&ndash;</span> <span class="note" id="epsdetail"></span></div>
-    <p class="note" style="margin-bottom:0">Defaults are the settings in the repo's original <code>BMDP.py</code>.</p>
+  <div class="dock">
+    <div class="score" id="score">
+      <div>Leak promised, at most<strong>2.0</strong></div>
+      <div>Leak proven, at least<strong id="proven">0.0</strong></div>
+      <div id="verdict" aria-live="polite"></div>
+    </div>
+    <div class="panel">
+      <label><span id="vl">Visits per patient: 10</span><input id="visits" type="range" min="1" max="20" value="10"></label>
+      <label>Mistake in the code<select id="mistake"></select></label>
+      <button class="go" id="go">Train again</button>
+    </div>
   </div>
+  <div id="bar"></div>
+</div>
 
-  <h2>2. Run an audit in your browser</h2>
-  <p>Each run trains a 10-class logistic regression with DP-SGD on 1,000 synthetic points, once with a canary point and once without. The attacker sees only the final weights.</p>
-  <div class="panel">
-    <label>implementation
-      <select id="variant">
-        <option value="dpsgd">correct DP-SGD</option>
-        <option value="noise-no-C" selected>units bug: noise &sigma;, not &sigma;&middot;C</option>
-        <option value="none">no DP</option>
-      </select></label>
-    <label>clip norm C <input id="clip" type="number" value="10"></label>
-    <label>claimed &epsilon; <input id="ce" type="number" step="0.5" value="1"></label>
-    <label>runs per side <input id="R" type="number" value="150"></label>
-    <div><button id="go">Run audit</button> <button id="stop" class="secondary" disabled>Stop</button> <span class="note" id="prog"></span></div>
-    <svg id="hist" viewBox="0 0 860 220" width="100%" role="img" aria-label="Canary score distributions"></svg>
-    <div class="legend"><span><span class="sw" style="background:var(--in)"></span>canary in the training set</span><span><span class="sw" style="background:var(--out)"></span>canary left out</span></div>
-    <p id="verdict" style="margin-bottom:0"></p>
+<section id="play">
+  <h2>Now you be the attacker</h2>
+  <p>Every bar is one training step, seen through the noise that is meant to hide people. If this patient was in the data, some bars are pushed up. Were they in?</p>
+  <div class="two">
+    <div class="card"><canvas id="trace" role="img" aria-label="Noisy training signal for one made-up patient"></canvas>
+      <div class="pick"><button id="yes">In the data</button><button id="nope">Not in the data</button><button id="next" hidden>Next patient</button></div>
+      <p id="told" aria-live="polite"></p></div>
+    <div class="card"><div class="pick" style="margin:0 0 18px"><button class="tab" data-v="1" aria-pressed="true">1 visit</button><button class="tab" data-v="10" aria-pressed="false">10 visits</button></div>
+      <div class="tally" id="tally">0 of 0</div><p class="mut" id="tallyNote">Your correct guesses. A coin gets half.</p></div>
   </div>
-  <p class="note">More runs give a tighter bound: with 150 runs per side the most any audit can prove is about &epsilon; &ge; 3.0 (4.2 with the 500 the committed benchmark uses). Source: <code>docs/lib/</code>. Reproduce the table: <code>npm run bench</code>.</p>
-</main>
+</section>
+
+<section>
+  <h2>The code was right. The patients were still exposed.</h2>
+  <p>Standard tools protect each <em>row</em> of a table. A hospital table has one row per visit, so someone who comes back often has many rows. The promise weakens with every one.</p>
+  <div class="card" style="margin-top:28px"><svg id="curve" role="img"></svg><p class="mut" id="curveNote" aria-live="polite"></p></div>
+</section>
+
+<section>
+  <h2>Ten real training setups, ten promises of 2.0</h2>
+  <p id="runsLead"></p>
+  <div class="scroll" style="margin-top:22px"><table id="runs"></table></div>
+</section>
+
+<section>
+  <h2>Check your own training</h2>
+  <p>Works with PyTorch and Opacus. One training run is enough.</p>
+  <pre>git clone https://github.com/Siddhantdamre/AI_scalable_data_privacy
+cd AI_scalable_data_privacy
+pip install torch opacus scipy
+python examples/check_my_training.py</pre>
+  <p>Look first for people who own more than one row. It is the mistake no code review will show you.</p>
+</section>
+<footer>The attack above is the real calculation on made-up patients, running in your browser. The table comes from training on the public Diabetes 130-US Hospitals data (UCI, CC BY 4.0). Older tools: <a href="accountant.html">privacy accountant and 1,000-model audit</a>.</footer>
 
 <script type="module">
-import { epsilonForEpochs, sigmaFor } from './lib/rdp.mjs';
-import { makeData, train } from './lib/dpsgd.mjs';
-import { withCanary, canaryScore, audit } from './lib/audit.mjs';
+import { Run, MISTAKES, STEPS, RATE, SIGMA, rng } from './lib/live.mjs';
+const $ = (id) => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const get = (f) => fetch(f).then((r) => r.json());
 
-const $ = (id) => document.getElementById(id);
-const NS = 'http://www.w3.org/2000/svg';
-const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+// ---------- the crowd ----------
+const cv = $('sky'), g = cv.getContext('2d');
+let W, H, mid, tall, floor, began, run, px, py, lane, drift, brokeAt, eps = 0, seed = Date.now() % 1e6, before = 0, visible = true;
+const dot = (color) => { const c = document.createElement('canvas'); c.width = c.height = 24; const d = c.getContext('2d');
+  const r = d.createRadialGradient(12, 12, 0, 12, 12, 12); r.addColorStop(0, color); r.addColorStop(.22, color); r.addColorStop(.3, color + '55'); r.addColorStop(1, color + '00');
+  d.fillStyle = r; d.fillRect(0, 0, 24, 24); return c; };
+const warm = dot('#ffb454'), cool = dot('#4db5ff');
+const phone = () => innerWidth <= 700;
+function size() {
+  const d = Math.min(devicePixelRatio || 1, 2); W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  const a = document.querySelector('.top').offsetHeight, b = document.querySelector('.dock').offsetTop;
+  mid = (a + b) / 2; tall = Math.max(60, (b - a) / 2); floor = b;
+}
+for (const [k, m] of Object.entries(MISTAKES)) $('mistake').add(new Option(m.name, k));
 
-// ---------- headline chart from the committed benchmark ----------
-const res = await (await fetch('./results/audit.json')).json();
-const rows = res.rows.filter((r) => r.variant !== 'none');
-const svg = $('chart'), W = 860, H = 300, L = 40, B = 250, top = 16, maxE = 8.5;
-const y = (v) => B - (Math.min(v, maxE) / maxE) * (B - top);
-for (let v = 0; v <= 8; v += 2) { svg.append(el('line', { x1: L, x2: W, y1: y(v), y2: y(v), stroke: '#eaeef2' })); svg.append(el('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, v)); }
-const gw = (W - L) / rows.length;
-rows.forEach((r, i) => {
-  const x0 = L + i * gw + gw * 0.18, bw = gw * 0.3;
-  svg.append(el('rect', { x: x0, y: y(r.claimedEps), width: bw, height: B - y(r.claimedEps), fill: 'var(--claim)', rx: 2 }));
-  const h = Math.max(1.5, B - y(r.auditedEpsLower));
-  svg.append(el('rect', { x: x0 + bw + 4, y: B - h, width: bw, height: h, fill: r.violation ? 'var(--bad)' : 'var(--ok)', rx: 2 }));
-  svg.append(el('text', { x: x0 + bw + 4 + bw / 2, y: B - h - 5, 'text-anchor': 'middle', style: 'fill:var(--ink)' }, r.auditedEpsLower.toFixed(2)));
-  const label = r.variant === 'dpsgd' ? ['correct', `claims ${r.claimedEps}`] : ['units bug', `C = ${r.clip}`];
-  label.forEach((t, k) => svg.append(el('text', { x: x0 + bw + 2, y: B + 18 + k * 15, 'text-anchor': 'middle' }, t)));
+function begin() {
+  run = new Run({ visits: +$('visits').value, mistake: $('mistake').value, seed: ++seed });
+  const r = rng(seed + 5); eps = 0; brokeAt = null; began = performance.now();
+  if (!px) { px = new Float32Array(run.people).fill(0); py = new Float32Array(run.people); lane = new Float32Array(run.people); drift = Float32Array.from({ length: run.people }, () => r.normal()); }
+  for (let i = 0; i < run.people; i++) { lane[i] = 2.5 * Math.tanh(r.normal() / 1.7); if (!py[i]) { px[i] = r.normal() * .06; py[i] = lane[i]; } }
+  $('vl').textContent = `Visits per patient: ${run.visits}`;
+  if (calm) { while (!run.done) run.step(); measure(); for (let i = 0; i < run.people; i++) { px[i] = goal(i); py[i] = lane[i]; } }
+  report();
+}
+// Suspicion score -> screen position from -1 (surely out) to 1 (surely in).
+const goal = (i) => { let s = run.scores[i]; if (run.kind.repeat && run.t > 51) s = s > .5 ? 14 + (i % 97) / 9 : -14 - (i % 89) / 9; return Math.max(-1, Math.min(1, Math.asinh(s * 1.2) / 4.6)); };
+function measure() { eps = run.audit().eps; if (eps > 2 && !brokeAt) brokeAt = run.t; if (eps <= 2) brokeAt = null; }
+function report() {
+  $('proven').textContent = eps.toFixed(1);
+  $('score').classList.toggle('broken', eps > 2);
+  $('bar').style.width = `${100 * run.t / STEPS}%`;
+  const clean = run.kind === MISTAKES.none;
+  $('verdict').textContent = !run.done ? `Training step ${run.t} of ${STEPS}.${brokeAt ? ' The promise is already broken.' : ''}` :
+    eps > 2 ? `Promise broken.${clean ? ` The code is correct. ${run.visits} visits per patient were enough.` : ''}` :
+    clean && run.visits === 1 ? 'The promise held. The crowd stayed mixed.' :
+    run.kind.shuffle ? 'Not proven. This attack is too weak to expose shuffled batches, so Leakcheck checks batch sizes too.' :
+    'Not proven in this run. That does not make it safe.';
+}
+function paint(now) {
+  requestAnimationFrame(paint);
+  if (!visible) return;
+  const pull = 1 - Math.exp(-Math.min(400, now - (before || now)) / 260); before = now;
+  if (!run.done) {                                   // 9 seconds of training, whatever the frame rate
+    const due = Math.min(STEPS, Math.floor((now - began) / 9000 * STEPS)), was = run.t;
+    for (let k = 0; k < 40 && run.t < due; k++) run.step();
+    if (run.done || Math.floor(was / 10) !== Math.floor(run.t / 10)) measure();
+    if (run.t !== was) report();
+  }
+  g.globalCompositeOperation = 'source-over'; g.fillStyle = calm ? '#07090f' : 'rgba(7,9,15,.34)'; g.fillRect(0, 0, W, H);
+  const crack = Math.min(1, eps / 5);
+  if (eps > .2) {
+    g.strokeStyle = eps > 2 ? `rgba(255,107,107,${.25 + .6 * crack})` : `rgba(152,162,184,${.35 * eps / 2})`; g.lineWidth = 1 + 3 * crack; g.beginPath();
+    for (let k = -8; k <= 8; k++) g.lineTo(W / 2 + (k % 2 ? 1 : -1) * 9 * crack * (1 + (k * 37 % 5) / 4), mid + k * tall * .115);
+    g.stroke();
+  }
+  g.globalAlpha = .8;
+  const half = Math.min(W * .4, 620), s = phone() ? 7 : 10, wide = Math.min(W * .055, 70);
+  for (let i = 0; i < run.people; i++) {
+    const to = goal(i); px[i] += (to - px[i]) * pull; py[i] += (lane[i] - py[i]) * pull;
+    const sway = calm ? 0 : Math.sin(now / 1400 + i) * 3;
+    g.drawImage(run.included[i] ? warm : cool, W / 2 + px[i] * half + sway + drift[i] * wide - s / 2, mid + py[i] * tall * .33 + Math.cos(now / 1700 + i * 2) * (calm ? 0 : 3) - s / 2, s, s);
+  }
+  g.globalAlpha = 1; g.fillStyle = '#98a2b8'; g.font = '15px system-ui';
+  g.textAlign = 'left'; g.fillText(phone() ? 'Guess: out' : 'Attacker says: not in the data', phone() ? 18 : 56, floor - 4);
+  g.textAlign = 'right'; g.fillText(phone() ? 'Guess: in' : 'Attacker says: in the data', W - (phone() ? 18 : 56), floor - 4);
+}
+new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe($('stage'));
+$('go').onclick = begin; $('mistake').onchange = begin; $('visits').oninput = begin;
+addEventListener('resize', () => { size(); drawTrace(); drawCurve(); });
+begin(); size(); requestAnimationFrame(paint);
+document.fonts?.ready.then(size);
+
+// ---------- you are the attacker ----------
+let who, tally = { 1: [0, 0], 10: [0, 0] }, v = 1, open = true; const pr = rng(seed + 99);
+function person() {
+  const inn = pr.u() < .5, x = [], hit = [];
+  for (let t = 0; t < STEPS; t++) { let h = 0; if (inn) for (let k = 0; k < v; k++) h += pr.u() < RATE ? 1 : 0; hit.push(h); x.push(h + SIGMA * pr.normal()); }
+  who = { inn, x, hit }; open = true; $('yes').disabled = $('nope').disabled = false; $('next').hidden = true; $('told').textContent = ''; drawTrace();
+}
+function drawTrace() {
+  const c = $('trace'), d = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = 230; c.width = w * d; c.height = h * d;
+  const k = c.getContext('2d'); k.setTransform(d, 0, 0, d, 0, 0); const b = w / STEPS;
+  who.x.forEach((x, i) => { k.fillStyle = !open && who.hit[i] ? '#ffb454' : '#5b6780'; const y = h * .52 - x * h * .105; k.fillRect(i * b, Math.min(y, h * .52), Math.max(1, b - .8), Math.abs(y - h * .52)); });
+}
+function answer(said) {
+  const ok = said === who.inn, s = tally[v]; s[0] += ok; s[1]++; open = false;
+  $('yes').disabled = $('nope').disabled = true; $('next').hidden = false; $('next').focus();
+  const n = who.hit.reduce((a, b) => a + b, 0);
+  $('told').textContent = `${ok ? 'Right.' : 'Wrong.'} ${who.inn ? `They were in the data. The orange bars are the ${n} times training used one of their visits.` : 'They were not in the data. It was all noise.'}`;
+  showTally(); drawTrace();
+}
+function showTally() { $('tally').textContent = `${tally[v][0]} of ${tally[v][1]}`; $('tallyNote').textContent = v === 1 ? 'Your correct guesses. A coin gets half, and with one visit per patient even a perfect attacker does only a little better.' : 'Your correct guesses. With ten visits, look for a whole row of bars that sits too high.'; }
+$('yes').onclick = () => answer(true); $('nope').onclick = () => answer(false); $('next').onclick = person;
+document.querySelectorAll('.tab').forEach((b) => { b.onclick = () => { v = +b.dataset.v; document.querySelectorAll('.tab').forEach((q) => q.setAttribute('aria-pressed', q === b)); showTally(); person(); }; });
+showTally(); person();
+
+// ---------- the hospital ----------
+let V;
+function drawCurve() {
+  if (!V) return;
+  const el = $('curve'), w = el.clientWidth || 900, h = 360, L = 52, R = 24, T = 30, B = 46, pts = Object.entries(V.eps).map(([a, b]) => [+a, b]);
+  const x = (a) => L + (w - L - R) * Math.log(a) / Math.log(40), y = (e) => h - B - (h - T - B) * Math.log(e) / Math.log(250);
+  const least = (n) => Object.entries(V.patients).reduce((s, [a, c]) => s + (+a >= n ? c : 0), 0);
+  el.setAttribute('viewBox', `0 0 ${w} ${h}`); el.setAttribute('height', h); el.setAttribute('aria-label', 'True leak by number of visits, rising from 1.7 at one visit to 176 at forty');
+  el.innerHTML = `<text x="0" y="16">True leak (each gridline is 10 times more)</text>` + [1, 10, 100].map((e) => `<line x1="${L}" x2="${w - R}" y1="${y(e)}" y2="${y(e)}" stroke="#232a3a"/><text x="${L - 10}" y="${y(e) + 5}" text-anchor="end">${e}</text>`).join('') +
+    `<line x1="${L}" x2="${w - R}" y1="${y(2)}" y2="${y(2)}" stroke="#eef1f8" stroke-dasharray="6 5"/><text x="${w - R}" y="${y(2) + 20}" text-anchor="end">promised: 2</text>` +
+    [1, 2, 4, 10, 20, 40].map((a) => `<text x="${x(a)}" y="${h - 12}" text-anchor="middle">${a}${a === 1 ? ' visit' : ''}</text>`).join('') +
+    `<path d="M${pts.map(([a, e]) => `${x(a)},${y(e)}`).join('L')}" fill="none" stroke="#ffb454" stroke-width="3"/>` +
+    pts.map(([a, e], i) => `<circle cx="${x(a)}" cy="${y(e)}" r="6" fill="#ffb454"/><circle data-i="${i}" cx="${x(a)}" cy="${y(e)}" r="18" fill="transparent"/>`).join('');
+  const tell = (i) => { const [a, e] = pts[i], n = least(a); $('curveNote').textContent = `${a === 1 ? 'One visit' : `${a} visits`}: true leak ${e.toFixed(1)}, against a promise of 2. ${n.toLocaleString('en')} of ${least(1).toLocaleString('en')} patients in this data have ${a === 1 ? 'at least one visit' : `${a} or more`}.`; };
+  el.onpointermove = (ev) => { if (ev.target.dataset.i) tell(+ev.target.dataset.i); }; tell(pts.findIndex(([a]) => a === 10));
+}
+get('results/visits.json').then((d) => { V = d; drawCurve(); });
+get('results/hospital.json').then((d) => {
+  const names = { correct: 'Correct code, 1 visit per patient', visits4: 'Correct code, 4 visits', visits10: 'Correct code, 10 visits', one_visit: 'The fix: keep one visit per patient', shuffled: 'Shuffled batches', noise_units: 'Noise in the wrong units', workers: 'Noise split across 4 workers', accumulation: 'Wrong batch size in the privacy sum', same_seed: 'Same random seed every epoch', bare_layer: 'One layer trained without privacy' };
+  const flag = { fixed_batches: 'Batch size never varies', repeated_noise: 'Noise repeats', low_noise: 'Too little noise', wrong_rate: 'Patients used more often than claimed' };
+  const n = Object.values(d.runs).filter((r) => r.disproved).length;
+  $('runsLead').textContent = `Each one trained a model on about 81,000 hospital visits to predict who returns within 30 days, using the Opacus library and four random seeds. The attack disproved ${n} of the promises. Checks on the run itself caught 2 mistakes the attack missed, and Opacus refused to run one.`;
+  $('runs').innerHTML = '<thead><tr><th>Training setup</th><th class="n">Leak proven</th><th>Promise of 2.0</th><th>What Leakcheck saw</th></tr></thead><tbody>' + Object.entries(d.runs).map(([k, r]) => {
+    if (r.refused) return `<tr><td>${names[k]}</td><td class="n"></td><td>Stopped</td><td>Opacus refused to train</td></tr>`;
+    const seen = Object.entries(r.checks).filter(([, x]) => x).map(([c]) => flag[c]);
+    return `<tr><td>${names[k]}</td><td class="n">${r.proven.toFixed(1)}</td><td${r.disproved ? ' class="no">Broken' : seen.length ? '>Not disproved, but flagged' : '>Not disproved'}</td><td>${seen.join(', ') || (r.disproved ? 'Only the attack found it' : 'Nothing wrong')}</td></tr>`; }).join('') + '</tbody>';
 });
-svg.append(el('text', { x: 6, y: 12 }, 'epsilon'));
-const s = res.setup;
-$('setup').textContent = `${s.R} runs with and ${s.R} without the canary per bar; threshold picked on half, bound computed on the other half at 95% confidence; delta = ${s.delta}; ${s.steps} steps at sampling rate ${s.q}. Data: ${s.data}.`;
-$('rows').innerHTML = '<tr><th>implementation</th><th>clip C</th><th class="num">claimed &epsilon;</th><th class="num">true &epsilon;</th><th class="num">audit proves &epsilon; &ge;</th><th class="num">test acc.</th></tr>' +
-  res.rows.map((r) => `<tr><td>${r.name}</td><td>${r.clip}</td><td class="num">${r.claimedEps}</td><td class="num">${r.trueEps}</td><td class="num ${r.violation ? 'bad' : ''}">${r.auditedEpsLower.toFixed(2)}${r.violation ? ' &#9888;' : ''}</td><td class="num">${(r.testAcc * 100).toFixed(1)}%</td></tr>`).join('');
-
-// ---------- accountant ----------
-function updateEps() {
-  try {
-    const r = epsilonForEpochs({ n: +$('n').value, batch: +$('b').value, sigma: +$('s').value, epochs: +$('e').value, delta: +$('d').value });
-    $('eps').textContent = `ε = ${r.eps.toFixed(3)}`;
-    $('epsdetail').textContent = `(${r.steps} steps at q = ${r.q.toPrecision(3)}, best Rényi order ${r.order})`;
-  } catch (err) { $('eps').textContent = '–'; $('epsdetail').textContent = err.message; }
-}
-for (const id of ['n', 'b', 's', 'e', 'd']) $(id).addEventListener('input', updateEps);
-updateEps();
-
-// ---------- live audit ----------
-const data = makeData({ sep: 0.6 });
-const canary = { magnitude: 10, label: 0 };
-const cdata = withCanary(data.train, canary);
-let stopFlag = false;
-
-function drawHist(inS, outS) {
-  const h = $('hist'); h.replaceChildren();
-  const all = [...inS, ...outS]; if (!all.length) return;
-  let lo = Math.min(...all), hi = Math.max(...all); if (hi === lo) hi = lo + 1;
-  const nb = 40, bins = (arr) => { const c = new Array(nb).fill(0); for (const v of arr) c[Math.min(nb - 1, Math.floor((v - lo) / (hi - lo) * nb))]++; return c; };
-  const a = bins(inS), b = bins(outS), m = Math.max(1, ...a, ...b), bw = (860 - 20) / nb;
-  for (let i = 0; i < nb; i++) {
-    h.append(el('rect', { x: 10 + i * bw, y: 190 - (b[i] / m) * 170, width: bw - 1, height: (b[i] / m) * 170, fill: 'var(--out)', opacity: 0.6 }));
-    h.append(el('rect', { x: 10 + i * bw, y: 190 - (a[i] / m) * 170, width: bw - 1, height: (a[i] / m) * 170, fill: 'var(--in)', opacity: 0.6 }));
-  }
-  h.append(el('line', { x1: 10, x2: 850, y1: 190, y2: 190, stroke: '#d0d7de' }));
-  h.append(el('text', { x: 10, y: 210 }, lo.toFixed(2)));
-  h.append(el('text', { x: 850, y: 210, 'text-anchor': 'end' }, hi.toFixed(2)));
-  h.append(el('text', { x: 430, y: 210, 'text-anchor': 'middle' }, 'canary score (its label\'s weight on the canary feature)'));
-}
-
-$('go').onclick = async () => {
-  const variant = $('variant').value, clip = +$('clip').value, claimed = +$('ce').value, R = Math.max(10, +$('R').value | 0);
-  const q = 0.5, steps = 20, delta = 1e-5;
-  const sigma = variant === 'none' ? 0 : sigmaFor({ q, steps, delta, targetEps: claimed });
-  const cfg = { classes: data.classes, steps, q, sigma, clip, lr: 2, variant };
-  const inS = [], outS = [];
-  stopFlag = false; $('go').disabled = true; $('stop').disabled = false; $('verdict').textContent = '';
-  for (let r = 0; r < R && !stopFlag; r++) {
-    inS.push(canaryScore(train({ X: cdata.X, y: cdata.y, ...cfg, seed: 1000 + 2 * r }), canary.label));
-    outS.push(canaryScore(train({ X: cdata.Xout, y: cdata.yout, ...cfg, seed: 1001 + 2 * r }), canary.label));
-    if (r % 5 === 4 || r === R - 1) { $('prog').textContent = `${r + 1} / ${R}`; drawHist(inS, outS); await new Promise((f) => setTimeout(f)); }
-  }
-  $('go').disabled = false; $('stop').disabled = true;
-  if (inS.length < 10) return;
-  const a = audit({ inS, outS, delta });
-  const viol = variant !== 'none' && a.epsLower > claimed;
-  $('verdict').innerHTML = `Audit proves <b>&epsilon; &ge; ${a.epsLower.toFixed(2)}</b> (95% confidence; on held-out runs the attack flags ${(a.tpr * 100).toFixed(0)}% of in-runs and ${(a.fpr * 100).toFixed(0)}% of out-runs). ` +
-    (variant === 'none' ? 'No DP: the bound is capped only by the number of runs.' : viol ? `<span class="bad">That is above the claimed &epsilon; = ${claimed}: this implementation does not deliver its guarantee.</span>` : `<span class="ok">Consistent with the claimed &epsilon; = ${claimed}.</span> An audit can only refute a claim, never confirm it.`);
-};
-$('stop').onclick = () => { stopFlag = true; };
 </script>
-</body>
-</html>
+</body></html>
